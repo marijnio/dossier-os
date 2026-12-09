@@ -333,17 +333,35 @@ export function parseInkTags(rawTags: string[]): ParsedTagBundle {
         // on_audio_play:<path> [=> <knot>]
         // on_email_read:<sender_or_subject> [=> <knot>]
         // on_note_open:<id_or_title> [=> <knot>]
+        // on_var_change:<var>[=<value>] [=> <knot>]
         const hookMatch =
-          /^(on_file_open|on_audio_play|on_email_read|on_note_open):(.+?)(?:\s*(?:=>|->)\s*([A-Za-z0-9_.]+))?$/i.exec(
+          /^(on_file_open|on_audio_play|on_email_read|on_note_open|on_var_change):(.+?)(?:\s*(?:=>|->)\s*([A-Za-z0-9_.]+))?$/i.exec(
             value
           );
         if (hookMatch) {
           const event = hookMatch[1].toLowerCase() as EventHookType;
           const rawTarget = hookMatch[2].trim();
-          const target =
-            event === 'on_email_read' || event === 'on_note_open'
-              ? rawTarget
-              : normalizeScenarioPath(rawTarget);
+          let target: string;
+          if (event === 'on_var_change') {
+            const eqIdx = rawTarget.indexOf('=');
+            const varName =
+              eqIdx === -1 ? rawTarget : rawTarget.slice(0, eqIdx).trim();
+            const expectedVal =
+              eqIdx === -1 ? null : rawTarget.slice(eqIdx + 1).trim();
+            if (
+              !/^[A-Za-z_][A-Za-z0-9_]*$/.test(varName) ||
+              (expectedVal !== null && expectedVal.length === 0)
+            ) {
+              bundle.unknownTags.push(trimmed);
+              break;
+            }
+            target = expectedVal === null ? varName : `${varName}=${expectedVal}`;
+          } else {
+            target =
+              event === 'on_email_read' || event === 'on_note_open'
+                ? rawTarget
+                : normalizeScenarioPath(rawTarget);
+          }
           const targetKnot = hookMatch[3]?.trim();
           bundle.eventHooks.push({
             event,

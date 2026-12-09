@@ -210,13 +210,13 @@ function scanInkTags(inkSource) {
         }
       } else if (key === 'EVENT_HOOK') {
         const match =
-          /^(on_file_open|on_audio_play|on_email_read|on_note_open):(.*?)(?:\s*(?:=>|->)\s*([A-Za-z0-9_.]+))?$/i.exec(
+          /^(on_file_open|on_audio_play|on_email_read|on_note_open|on_var_change):(.*?)(?:\s*(?:=>|->)\s*([A-Za-z0-9_.]+))?$/i.exec(
             value
           );
         if (!match) {
           tagErrors.push({
             lineNum,
-            message: `Invalid # EVENT_HOOK "${value}" (expected on_file_open:<path>, on_audio_play:<path>, on_email_read:<matcher>, or on_note_open:<id_or_title>)`,
+            message: `Invalid # EVENT_HOOK "${value}" (expected on_file_open:<path>, on_audio_play:<path>, on_email_read:<matcher>, on_note_open:<id_or_title>, or on_var_change:<var>[=<value>])`,
           });
         } else {
           const eventKind = match[1].toLowerCase();
@@ -226,6 +226,21 @@ function scanInkTags(inkSource) {
               lineNum,
               message: `Empty target in # EVENT_HOOK (${eventKind})`,
             });
+          } else if (eventKind === 'on_var_change') {
+            const eqIdx = target.indexOf('=');
+            const varName = eqIdx === -1 ? target : target.slice(0, eqIdx).trim();
+            const expectedVal = eqIdx === -1 ? null : target.slice(eqIdx + 1).trim();
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(varName)) {
+              tagErrors.push({
+                lineNum,
+                message: `Invalid variable name "${varName}" in # EVENT_HOOK (on_var_change)`,
+              });
+            } else if (expectedVal !== null && expectedVal.length === 0) {
+              tagErrors.push({
+                lineNum,
+                message: `Empty comparison value in # EVENT_HOOK (on_var_change:${varName}=...)`,
+              });
+            }
           } else if (eventKind === 'on_file_open') {
             assets.push({ path: target, kind: 'EVENT_HOOK', lineNum });
           } else if (eventKind === 'on_audio_play') {

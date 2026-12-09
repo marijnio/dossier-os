@@ -1,12 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Bug,
   Check,
   Compass,
+  Copy,
   Download,
+  Lock,
   Pencil,
   Play,
+  Radio,
   RotateCcw,
   Save,
   Terminal,
@@ -16,6 +19,11 @@ import {
   Webhook,
   Zap,
 } from 'lucide-react';
+import {
+  getRemoteBridgeStatus,
+  subscribeRemoteBridgeStatus,
+  type RemoteBridgeStatus,
+} from '../../engine/remoteBridge';
 import { formatClock24 } from '../../engine/tagParser';
 import { normalizePlayerPrompt } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
@@ -74,6 +82,7 @@ export function DirectorInspector() {
   const debugLogs = useOsStore((s) => s.debugLogs);
   const checkpoints = useOsStore((s) => s.checkpoints);
   const instantTyping = useOsStore((s) => s.instantTyping);
+  const inkVarsVersion = useOsStore((s) => s.inkVarsVersion);
 
   const toggleInstantTyping = useOsStore((s) => s.toggleInstantTyping);
   const forceTriggerHook = useOsStore((s) => s.forceTriggerHook);
@@ -93,6 +102,16 @@ export function DirectorInspector() {
   const [editingVar, setEditingVar] = useState<string | null>(null);
   const [editingVal, setEditingVal] = useState('');
   const [, setVarTick] = useState(0);
+  const [remoteStatus, setRemoteStatus] = useState<RemoteBridgeStatus>(() =>
+    getRemoteBridgeStatus()
+  );
+  const [copiedRemoteUrl, setCopiedRemoteUrl] = useState(false);
+
+  useEffect(() => {
+    return subscribeRemoteBridgeStatus(setRemoteStatus);
+  }, []);
+
+  void inkVarsVersion;
 
   const [checkpointLabel, setCheckpointLabel] = useState('');
   const [importStatus, setImportStatus] = useState<{
@@ -299,6 +318,56 @@ export function DirectorInspector() {
               </div>
             </div>
           </div>
+
+          {remoteStatus.available && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#33363d] bg-[#25262b] px-3 py-2 text-[11px]">
+              <div className="flex min-w-0 items-center gap-2">
+                <Radio
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    remoteStatus.connected ? 'text-emerald-400' : 'text-amber-400'
+                  }`}
+                />
+                <span className="font-semibold text-slate-200">LAN Remote</span>
+                <span className="rounded bg-[#1a1b1f] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                  {remoteStatus.sessionId}
+                </span>
+                {remoteStatus.pinEnabled && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                    <Lock className="h-2.5 w-2.5" />
+                    PIN
+                  </span>
+                )}
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                {remoteStatus.lanUrls[0] ? (
+                  <>
+                    <a
+                      href={remoteStatus.lanUrls[0]}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate font-mono text-[11px] text-[#6cc0f5] hover:underline"
+                    >
+                      {remoteStatus.lanUrls[0]}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(remoteStatus.lanUrls[0]);
+                        setCopiedRemoteUrl(true);
+                        window.setTimeout(() => setCopiedRemoteUrl(false), 1500);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[#3d414a] bg-[#2d3036] px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-[#383c44] cursor-pointer"
+                    >
+                      <Copy className="h-2.5 w-2.5" />
+                      {copiedRemoteUrl ? 'Copied' : 'Copy'}
+                    </button>
+                  </>
+                ) : (
+                  <span className="font-mono text-[10px] text-slate-400">/director</span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Knot Jumper */}
           <div className="rounded-[2px] border border-[#33363d] bg-[#25262b] p-3">

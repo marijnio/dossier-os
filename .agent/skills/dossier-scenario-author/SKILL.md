@@ -143,6 +143,7 @@ DossierOS interprets Ink `#` tags attached to story lines and choices as desktop
 | `# EVENT_HOOK: on_audio_play:<path> [=> <knot>]` | Fires when `<path>` starts playing in Messages or File Explorer (works with both real audio and simulated fallback). |
 | `# EVENT_HOOK: on_email_read:<matcher> [=> <knot>]` | Fires when a matching email is opened in Mail (`sender:<id>`, `subject:<text>`, or bare `<id_or_subject>`). |
 | `# EVENT_HOOK: on_note_open:<id_or_title> [=> <knot>]` | Fires when a matching note is selected in Notes (`id:<note_id>`, `title:<text>`, or bare `<id_or_title>`). |
+| `# EVENT_HOOK: on_var_change:<var>[=<value>] [=> <knot>]` | Fires when an Ink global variable `<var>` is updated via Director Inspector or the `/director` LAN remote (optionally matching `<value>`, e.g. `met_npc=true`). Also fires immediately if the variable already matches when registered. |
 | `# INPUT: <ink_var> \| placeholder: <hint> [\| button: <label>] [\| target: <contact_id>] => <knot>` | Pauses the story and shows a free-text input box in the targeted contact's Messages thread (defaults `target` to active `# SENDER` and `button` to localized `"Send"`). Escape `\|` as `\\|` in `.ink` source. |
 | `# FLAG_EMAIL` | Marks the active email as flagged in Mail. |
 | `# TYPING_DELAY: <ms>` | Overrides typing indicator duration in ms for the current chat line. |
@@ -185,12 +186,23 @@ Take a look at the attached extract and let me know how you want to handle it.
 - You can override a specific choice's destination using tags on the choice line itself:
   `+ # CHANNEL: chat # SENDER: system_guide [Ping System Guide instead]`
 
-### Reactive File Hooks
-Attach `# EVENT_HOOK:` on a spoken line and use `-> DONE` right after so the story waits cleanly for the player to inspect the file:
+### Reactive File & Variable Hooks
+Attach `# EVENT_HOOK:` on a spoken line and use `-> DONE` right after so the story waits cleanly for the player to inspect the file — or for a facilitator to flip an Ink variable from the `/director` LAN remote after a real-world interaction:
 
 ```ink
 # ATTACHMENT: docs/day1_briefing.md
 Open the briefing to proceed. # EVENT_HOOK: on_file_open:docs/day1_briefing.md => after_briefing_opened
+-> DONE
+```
+
+```ink
+VAR met_archivist = false
+
+=== wait_for_real_world_npc ===
+# CHANNEL: chat
+# SENDER: system_guide
+Find the archivist in the hallway, then watch your terminal.
+# EVENT_HOOK: on_var_change:met_archivist=true => after_archivist_meeting
 -> DONE
 ```
 

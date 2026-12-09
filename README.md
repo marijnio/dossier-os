@@ -37,6 +37,7 @@ _**Mail** with flagged threads, attachments, and branching Ink reply actions alo
 - **Ink narrative bridge:** Branching choices, free-text `# INPUT` prompts, reactive `# EVENT_HOOK` triggers (`on_file_open`, `on_audio_play`, `on_email_read`, `on_note_open`), simulated typing & delivery `# DELAY`, dynamic in-world clock/day progression, contact unlocking/presence, and multi-file `INCLUDE` scripts.
 - **Rich media & inline formatting:** Rendered Markdown documents with `{{variable}}` interpolation, image previews, playable voice notes with transcripts and automatic synthesized audio fallback, plus click-to-copy `` `value` `` chips in chat and email.
 - **Director Inspector (`Ctrl/Cmd + Shift + D`):** Inspect and edit live Ink global variables, jump to any Ink knot, manage save checkpoints (with JSON export/import), force-trigger pending hooks, toggle instant typing, and review event logs.
+- **LAN Remote Director (`/director`):** Lightweight, zero-dependency HTTP + SSE relay built into the dev/preview/Docker server so facilitators can monitor live sessions and toggle Ink variables, trigger hooks, or jump knots from a smartphone on the same Wi-Fi/LAN.
 - **Theming, localization & access control:** Customize OS branding, window title, and desktop wallpaper per scenario; prompt for player variables on launch; choose application UI language (`en` / `nl`) from startup or the Start Menu; author multilingual scenario packs (`locales/<lang>/`) with per-language selection and scoped saves; optional password gate (`DOSSIER_PASSWORD`) protecting `/scenarios/*` server-side.
 
 ---
@@ -190,12 +191,39 @@ DossierOS is packaged so you can edit `.ink` scripts, Markdown documents, images
 
 ---
 
+## Remote Director (LAN / Smartphone)
+
+Facilitate live sessions or unlock items after real-world character interactions from a phone on the same LAN:
+
+1. Start DossierOS with LAN access enabled:
+   ```bash
+   npm run dev -- --host
+   # or with an optional PIN protecting /director:
+   DOSSIER_DIRECTOR_PIN=1234 npm run dev -- --host
+   ```
+   *(Docker deployments via `server/index.mjs` and `dossier-os preview --host` also include the relay automatically.)*
+2. Open the player session on the workstation browser and open `http://<your-lan-ip>:<port>/director` on your smartphone (also displayed inside the desktop **Director Inspector**).
+3. Use `# EVENT_HOOK: on_var_change:<var>=<value> => <knot>` in `story.ink` so toggling a variable on your phone immediately unlocks files, messages, or emails on the player's screen:
+   ```ink
+   VAR met_archivist = false
+
+   === waiting_for_field_contact ===
+   # CHANNEL: chat
+   # SENDER: system_guide
+   Speak with the archivist in person, then check back here.
+   # EVENT_HOOK: on_var_change:met_archivist=true => unlock_archivist_dossier
+   -> DONE
+   ```
+
+---
+
 ## Configuration
 
 | Variable | Default | Scope | Description |
 | :--- | :--- | :--- | :--- |
 | `DOSSIER_SCENARIOS_DIR` | `public/scenarios` | Vite Dev / CLI | External `scenarios/` directory to serve and validate instead of `public/scenarios`. |
 | `DOSSIER_PASSWORD` | *(unset)* | Dev / Server / Docker | Enables the DossierOS login screen and blocks unauthenticated `/scenarios/*` requests with `401`. |
+| `DOSSIER_DIRECTOR_PIN` | *(unset)* | Dev / Server / Docker | Protects the `/director` LAN remote console and its control APIs with a PIN gate when set. |
 | `DOSSIER_SESSION_SECRET` | *(random per boot)* | Server / Docker | HMAC secret for signing session cookies (set explicitly to persist logins across restarts/replicas). |
 | `DOSSIER_SESSION_TTL_HOURS` | `24` | Server / Docker | Session cookie lifetime in hours. |
 | `DOSSIER_COOKIE_SECURE` | `auto` | Server / Docker | Sets the `Secure` cookie flag (`auto` checks TLS / `X-Forwarded-Proto`, or force `true` / `false`). |

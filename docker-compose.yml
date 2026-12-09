@@ -7,8 +7,10 @@ services:
     ports:
       - "8080:80"
     # Optional: set DOSSIER_PASSWORD to require login before accessing scenarios
+    # or DOSSIER_DIRECTOR_PIN to protect the /director LAN remote console
     # environment:
     #   - DOSSIER_PASSWORD=change-me
+    #   - DOSSIER_DIRECTOR_PIN=1234
     #   - DOSSIER_SESSION_SECRET=replace-with-random-hex
     #   - DOSSIER_SESSION_TTL_HOURS=24
     volumes:

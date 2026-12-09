@@ -52,7 +52,8 @@ export type EventHookType =
   | 'on_file_open'
   | 'on_audio_play'
   | 'on_email_read'
-  | 'on_note_open';
+  | 'on_note_open'
+  | 'on_var_change';
 
 export interface EventHook {
   id: string;

@@ -6,6 +6,7 @@ import {
   resolveScenarioEntrypoints,
 } from './compile-ink.mjs';
 import { createAuthHandler } from '../server/auth.mjs';
+import { createRemoteHandler } from '../server/remote.mjs';
 
 const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
@@ -65,8 +66,14 @@ export function dossierScenariosPlugin({ scenariosDir, isExternal = false }) {
     },
     configureServer(server) {
       const auth = createAuthHandler(process.env);
+      const remote = createRemoteHandler(process.env, {
+        isPlayerAuthenticated: auth.isAuthenticated,
+      });
       server.middlewares.use((req, res, next) => {
         void auth.handleAuthMiddleware(req, res, next);
+      });
+      server.middlewares.use((req, res, next) => {
+        void remote.handleRemoteMiddleware(req, res, next);
       });
 
       try {
@@ -197,8 +204,14 @@ export function dossierScenariosPlugin({ scenariosDir, isExternal = false }) {
     },
     configurePreviewServer(server) {
       const auth = createAuthHandler(process.env);
+      const remote = createRemoteHandler(process.env, {
+        isPlayerAuthenticated: auth.isAuthenticated,
+      });
       server.middlewares.use((req, res, next) => {
         void auth.handleAuthMiddleware(req, res, next);
+      });
+      server.middlewares.use((req, res, next) => {
+        void remote.handleRemoteMiddleware(req, res, next);
       });
     },
     closeBundle() {

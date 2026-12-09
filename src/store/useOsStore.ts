@@ -654,6 +654,41 @@ function matchesEmailHookTarget(email: EmailMessage, target: string): boolean {
   );
 }
 
+function matchesVarChangeHookTarget(
+  target: string,
+  varName: string,
+  newValue: unknown
+): boolean {
+  const trimmed = target.trim();
+  if (!trimmed) return false;
+  const eqIdx = trimmed.indexOf('=');
+  if (eqIdx === -1) {
+    return trimmed === varName;
+  }
+  const hookVar = trimmed.slice(0, eqIdx).trim();
+  if (hookVar !== varName) return false;
+
+  let expectedRaw = trimmed.slice(eqIdx + 1).trim();
+  if (
+    (expectedRaw.startsWith('"') && expectedRaw.endsWith('"')) ||
+    (expectedRaw.startsWith("'") && expectedRaw.endsWith("'"))
+  ) {
+    expectedRaw = expectedRaw.slice(1, -1);
+  }
+
+  if (typeof newValue === 'boolean') {
+    return String(newValue) === expectedRaw.toLowerCase();
+  }
+  if (typeof newValue === 'number') {
+    return (
+      expectedRaw !== '' &&
+      !Number.isNaN(Number(expectedRaw)) &&
+      Number(expectedRaw) === newValue
+    );
+  }
+  return String(newValue ?? '').trim() === expectedRaw;
+}
+
 export interface OsState {
   // App lifecycle & auth
   appLocale: AppLocale;
@@ -674,6 +709,7 @@ export interface OsState {
   playerVariables: Record<string, string>;
   templateVars: Record<string, string>;
   savedProgressVersion: number;
+  inkVarsVersion: number;
 
   // Desktop / Windows
   windows: Record<AppId, WindowState>;
@@ -786,9 +822,15 @@ export interface OsState {
 
   // Director & Checkpoint helpers
   getInkVariables: () => Array<{ name: string; value: string }>;
+  getInkVariablesDetailed: () => Array<{
+    name: string;
+    value: string;
+    typedValue: string | number | boolean;
+    valueType: 'boolean' | 'number' | 'string';
+  }>;
   getInkKnots: () => string[];
   jumpToKnot: (knotName: string) => void;
-  setInkVariable: (name: string, rawValue: string) => void;
+  setInkVariable: (name: string, rawValue: string | number | boolean) => void;
   saveCheckpoint: (name?: string) => void;
   restoreCheckpoint: (checkpointId: string) => boolean;
   deleteCheckpoint: (checkpointId: string) => void;
@@ -1244,6 +1286,7 @@ export const useOsStore = create<OsState>((set, get) => {
       pendingHooks: saved.pendingHooks,
       playerVariables,
       templateVars,
+      inkVarsVersion: get().inkVarsVersion + 1,
       sessionStartedAt,
       debugLogs: [
         ...restoredLogs,
@@ -1371,6 +1414,7 @@ export const useOsStore = create<OsState>((set, get) => {
     if (queueRunning) return;
     queueRunning = true;
     let lastBeatKind: DispatchBeat['kind'] | null = null;
+    const preSatisfiedHooks: EventHook[] = [];
 
     try {
       while (dispatchQueue.length > 0) {
@@ -1513,6 +1557,29 @@ export const useOsStore = create<OsState>((set, get) => {
               `Waiting on ${beat.hook.event}: ${beat.hook.target}${beat.hook.targetKnot ? ` -> ${beat.hook.targetKnot}` : ' (pause/continue)'
               }`
             );
+            if (
+              beat.hook.event === 'on_var_change' &&
+              beat.hook.target.includes('=') &&
+              storyInstance
+            ) {
+              const eqIdx = beat.hook.target.indexOf('=');
+              const hookVar = beat.hook.target.slice(0, eqIdx).trim();
+              try {
+                const vs = storyInstance.variablesState as unknown as {
+                  _globalVariables?: Map<string, unknown>;
+                };
+                if (vs._globalVariables?.has(hookVar)) {
+                  const currentVal = storyInstance.variablesState.$(hookVar);
+                  if (
+                    matchesVarChangeHookTarget(beat.hook.target, hookVar, currentVal)
+                  ) {
+                    preSatisfiedHooks.push(beat.hook);
+                  }
+                }
+              } catch {
+                // Ignore variable inspection errors gracefully
+              }
+            }
             break;
           }
           case 'set_choices': {
@@ -1534,6 +1601,9 @@ export const useOsStore = create<OsState>((set, get) => {
         set({ typingContactId: null, mailSyncing: false });
         queueRunning = false;
       }
+    }
+    if (token === sessionToken && preSatisfiedHooks.length > 0) {
+      executeHooks(preSatisfiedHooks);
     }
   }
 
@@ -1957,11 +2027,12 @@ export const useOsStore = create<OsState>((set, get) => {
     pausedByContinueHook = shouldPauseForContinueHook;
 
     const latestVars = collectTemplateVars(get().playerVariables);
-    set({
+    set((s) => ({
       activeChannel: currentChannel,
       activeSenderId: currentSenderId,
       templateVars: latestVars,
-    });
+      inkVarsVersion: s.inkVarsVersion + 1,
+    }));
 
     if (!shouldPauseForContinueHook && !pendingInputForBeat) {
       const choices: ActiveChoice[] = storyInstance.currentChoices.map((c) => {
@@ -2052,6 +2123,7 @@ export const useOsStore = create<OsState>((set, get) => {
     playerVariables: {},
     templateVars: {},
     savedProgressVersion: 0,
+    inkVarsVersion: 0,
 
     windows: createDefaultWindows(initialAppLocale),
     focusedApp: 'messages',
@@ -2480,6 +2552,7 @@ export const useOsStore = create<OsState>((set, get) => {
           pendingHooks: [],
           playerVariables: resolvedVars,
           templateVars: initialTemplateVars,
+          inkVarsVersion: get().inkVarsVersion + 1,
           sessionStartedAt,
           debugLogs: [
             {
@@ -3139,6 +3212,12 @@ export const useOsStore = create<OsState>((set, get) => {
     },
 
     getInkVariables: () => {
+      return get()
+        .getInkVariablesDetailed()
+        .map(({ name, value }) => ({ name, value }));
+    },
+
+    getInkVariablesDetailed: () => {
       if (!storyInstance) return [];
       try {
         const vs = storyInstance.variablesState as unknown as {
@@ -3147,13 +3226,37 @@ export const useOsStore = create<OsState>((set, get) => {
         };
         const map = vs._globalVariables;
         if (!map) return [];
-        const vars: Array<{ name: string; value: string }> = [];
+        const vars: Array<{
+          name: string;
+          value: string;
+          typedValue: string | number | boolean;
+          valueType: 'boolean' | 'number' | 'string';
+        }> = [];
         for (const key of map.keys()) {
           const val = storyInstance.variablesState.$(key);
-          vars.push({
-            name: key,
-            value: typeof val === 'string' ? val : JSON.stringify(val),
-          });
+          if (typeof val === 'boolean') {
+            vars.push({
+              name: key,
+              value: JSON.stringify(val),
+              typedValue: val,
+              valueType: 'boolean',
+            });
+          } else if (typeof val === 'number') {
+            vars.push({
+              name: key,
+              value: JSON.stringify(val),
+              typedValue: val,
+              valueType: 'number',
+            });
+          } else {
+            const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+            vars.push({
+              name: key,
+              value: strVal,
+              typedValue: strVal,
+              valueType: 'string',
+            });
+          }
         }
         return vars;
       } catch {
@@ -3209,23 +3312,35 @@ export const useOsStore = create<OsState>((set, get) => {
 
     setInkVariable: (name, rawValue) => {
       if (!storyInstance) return;
-      const trimmed = rawValue.trim();
-      let parsed: string | number | boolean = rawValue;
-      if (trimmed === 'true') {
-        parsed = true;
-      } else if (trimmed === 'false') {
-        parsed = false;
-      } else if (trimmed !== '' && !Number.isNaN(Number(trimmed))) {
-        parsed = Number(trimmed);
+      let parsed: string | number | boolean;
+      if (typeof rawValue === 'boolean' || typeof rawValue === 'number') {
+        parsed = rawValue;
+      } else {
+        const trimmed = rawValue.trim();
+        if (trimmed === 'true') {
+          parsed = true;
+        } else if (trimmed === 'false') {
+          parsed = false;
+        } else if (trimmed !== '' && !Number.isNaN(Number(trimmed))) {
+          parsed = Number(trimmed);
+        } else {
+          parsed = rawValue;
+        }
       }
 
       try {
         storyInstance.variablesState.$(name, parsed);
         set((state) => ({
           templateVars: collectTemplateVars(state.playerVariables),
+          inkVarsVersion: state.inkVarsVersion + 1,
         }));
         appendDebugLog('director', `Set variable ${name} = ${JSON.stringify(parsed)}`);
-        persistSnapshot();
+        const fired = fireMatchingHooks('on_var_change', (hook) =>
+          matchesVarChangeHookTarget(hook.target, name, parsed)
+        );
+        if (!fired) {
+          persistSnapshot();
+        }
       } catch (err) {
         appendDebugLog(
           'error',

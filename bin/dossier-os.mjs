@@ -10,6 +10,8 @@ import { validateScenarios } from '../scripts/validate-scenarios.mjs';
 import { dossierScenariosPlugin } from '../scripts/scenarios-plugin.mjs';
 import { runVoiceCommand } from '../scripts/voice-tools.mjs';
 import { runI18nCommand } from '../scripts/i18n-tools.mjs';
+import { createAuthHandler } from '../server/auth.mjs';
+import { createRemoteHandler } from '../server/remote.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -266,6 +268,23 @@ async function runPreview(flags) {
   const previewServer = await preview({
     configFile: false,
     root: ENGINE_ROOT,
+    plugins: [
+      {
+        name: 'dossier-os-preview-middleware',
+        configurePreviewServer(server) {
+          const auth = createAuthHandler(process.env);
+          const remote = createRemoteHandler(process.env, {
+            isPlayerAuthenticated: auth.isAuthenticated,
+          });
+          server.middlewares.use((req, res, next) => {
+            void auth.handleAuthMiddleware(req, res, next);
+          });
+          server.middlewares.use((req, res, next) => {
+            void remote.handleRemoteMiddleware(req, res, next);
+          });
+        },
+      },
+    ],
     build: { outDir },
     preview: {
       port: Number.isNaN(port) ? 4173 : port,
@@ -371,8 +390,10 @@ function runInit(args, flags) {
     ports:
       - "8080:80"
     # Optional: set DOSSIER_PASSWORD to require login before accessing scenarios
+    # or DOSSIER_DIRECTOR_PIN to protect the /director LAN remote console
     # environment:
     #   - DOSSIER_PASSWORD=change-me
+    #   - DOSSIER_DIRECTOR_PIN=1234
     #   - DOSSIER_SESSION_SECRET=replace-with-random-hex
     #   - DOSSIER_SESSION_TTL_HOURS=24
     volumes:

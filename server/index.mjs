@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { createAuthHandler } from './auth.mjs';
+import { createRemoteHandler, getLanDirectorUrls } from './remote.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,6 +54,9 @@ const COMPRESSIBLE_EXTS = new Set([
 ]);
 
 const auth = createAuthHandler(process.env);
+const remote = createRemoteHandler(process.env, {
+  isPlayerAuthenticated: auth.isAuthenticated,
+});
 
 function isInsideDir(targetPath, rootDir) {
   return targetPath === rootDir || targetPath.startsWith(rootDir + path.sep);
@@ -223,7 +227,9 @@ function serveStatic(req, res) {
 }
 
 const server = http.createServer((req, res) => {
-  void auth.handleAuthMiddleware(req, res, () => serveStatic(req, res));
+  void auth.handleAuthMiddleware(req, res, () => {
+    void remote.handleRemoteMiddleware(req, res, () => serveStatic(req, res));
+  });
 });
 
 const listenPort = Number.isNaN(PORT) ? 8080 : PORT;
@@ -231,6 +237,10 @@ server.listen(listenPort, '0.0.0.0', () => {
   console.log(
     `[dossier-os] Listening on http://0.0.0.0:${listenPort} (static: ${STATIC_DIR}, auth: ${
       auth.authEnabled ? 'enabled' : 'disabled'
-    })`
+    }, director PIN: ${remote.pinEnabled ? 'enabled' : 'disabled'})`
   );
+  const lanUrls = getLanDirectorUrls(listenPort);
+  if (lanUrls.length > 0) {
+    console.log(`[dossier-os] Remote Director (LAN): ${lanUrls.join(', ')}`);
+  }
 });
