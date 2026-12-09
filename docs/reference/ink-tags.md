@@ -27,6 +27,7 @@ Ink treats bare `|` as an inline alternation delimiter. Whenever a tag uses pipe
 | `# EVENT_HOOK: on_audio_play:<path> [=> <knot>]` | Fires when `<path>` starts playing in Messages or File Explorer (works with real audio and simulated fallback). |
 | `# EVENT_HOOK: on_email_read:<matcher> [=> <knot>]` | Fires when a matching email is opened in Mail (`sender:<id>`, `subject:<text>`, or bare `<id_or_subject>`). |
 | `# EVENT_HOOK: on_note_open:<matcher> [=> <knot>]` | Fires when a matching note is selected in Notes (`id:<note_id>`, `title:<text>`, or bare `<id_or_title>`). |
+| `# EVENT_HOOK: on_var_change:<var>[=<value>] [=> <knot>]` | Fires when an Ink global variable `<var>` is changed via Director Inspector or the `/director` [LAN Remote](/guide/remote-director) (optionally matching `<value>`, e.g. `met_npc=true`). Also fires immediately if the variable already matches when registered. |
 | `# INPUT: <ink_var> \| placeholder: <hint> [\| button: <label>] [\| target: <contact_id>] => <knot>` | Pauses the story and shows a free-text input box in the targeted contact's Messages thread. |
 | `# FLAG_EMAIL` | Marks the active email as flagged in Mail. |
 | `# TYPING_DELAY: <ms>` | Overrides typing indicator duration in ms for the current chat line. |

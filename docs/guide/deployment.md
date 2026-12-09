@@ -15,8 +15,10 @@ services:
     ports:
       - "8080:80"
     # Optional: require a password before accessing scenarios
+    # or a PIN for the /director LAN remote console
     # environment:
     #   - DOSSIER_PASSWORD=change-me
+    #   - DOSSIER_DIRECTOR_PIN=1234
     #   - DOSSIER_SESSION_SECRET=replace-with-random-hex
     #   - DOSSIER_SESSION_TTL_HOURS=24
     volumes:
@@ -36,6 +38,7 @@ docker compose up -d
 | :--- | :--- | :--- | :--- |
 | `DOSSIER_SCENARIOS_DIR` | `public/scenarios` | Vite Dev / CLI | External `scenarios/` directory to serve and validate. |
 | `DOSSIER_PASSWORD` | *(unset)* | Dev / Server / Docker | Enables the DossierOS login screen and protects `/scenarios/*` with `401`. |
+| `DOSSIER_DIRECTOR_PIN` | *(unset)* | Dev / Server / Docker | Protects the `/director` [LAN Remote Director](/guide/remote-director) console and its APIs with a PIN gate when set. |
 | `DOSSIER_SESSION_SECRET` | *(random per boot)* | Server / Docker | HMAC secret for signing session cookies across restarts/replicas. |
 | `DOSSIER_SESSION_TTL_HOURS` | `24` | Server / Docker | Session cookie lifetime in hours. |
 | `DOSSIER_COOKIE_SECURE` | `auto` | Server / Docker | Sets the `Secure` cookie flag (`auto`, `true`, or `false`). |

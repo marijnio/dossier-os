@@ -65,6 +65,7 @@ Supported events:
 - `on_audio_play:<path> [=> <knot>]`
 - `on_email_read:<sender:id | subject:text | matcher> [=> <knot>]`
 - `on_note_open:<id:note_id | title:text | matcher> [=> <knot>]`
+- `on_var_change:<var>[=<value>] [=> <knot>]` — fires when an Ink variable is updated from Director Inspector or a smartphone on `/director` (see [Remote Director (LAN)](/guide/remote-director#unlocking-items-with-event_hook-on_var_change))
 
 ### Free-Text Chat Input (`# INPUT:`)
 

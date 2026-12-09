@@ -70,3 +70,7 @@ While running `npm run dev`, press **`Ctrl + Shift + D`** (or **`Cmd + Shift + D
 - Save, restore, export, and import JSON checkpoints
 - Force-trigger pending `# EVENT_HOOK` handlers
 - Toggle instant typing and review the chronological event log
+
+::: tip Remote Control from a Smartphone
+Need to monitor a player's session and flip variables from across the room? Run `npm run dev -- --host` and open `/director` on your phone — see [Remote Director (LAN)](/guide/remote-director).
+:::
