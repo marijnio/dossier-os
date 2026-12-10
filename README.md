@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/marijnio/dossier-os/releases"><img src="https://img.shields.io/badge/release-v0.9.0-0067c0" alt="Release v0.9.0" /></a>
+  <a href="https://github.com/marijnio/dossier-os/releases"><img src="https://img.shields.io/badge/release-v0.9.1-0067c0" alt="Release v0.9.1" /></a>
   <a href="https://marijnio.github.io/dossier-os/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-059669" alt="Documentation on GitHub Pages" /></a>
   <a href="https://marijnio.github.io/dossier-os/demo/"><img src="https://img.shields.io/badge/demo-play%20online-0284c7" alt="Play Live Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" /></a>
@@ -160,10 +160,10 @@ npm run build      # Build standalone static bundle into ./dist (without demo)
 
 ### 3. Pinning Engine Versions
 
-In your scenario repository, pin both `package.json` and `docker-compose.yml` to a `dossier-os` release tag (for example `v0.9.0`):
+In your scenario repository, pin both `package.json` and `docker-compose.yml` to a `dossier-os` release tag (for example `v0.9.1`):
 
-- `package.json`: `"dossier-os": "github:marijnio/dossier-os#v0.9.0"`
-- `docker-compose.yml`: `image: ghcr.io/marijnio/dossier-os:0.9.0`
+- `package.json`: `"dossier-os": "github:marijnio/dossier-os#v0.9.1"`
+- `docker-compose.yml`: `image: ghcr.io/marijnio/dossier-os:0.9.1`
 
 When upgrading to a newer `dossier-os` tag, run `npm install && npm run sync-skill` inside the scenario repo to refresh Antigravity's authoring skill and workspace constraints rule.
 
