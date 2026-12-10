@@ -429,6 +429,7 @@ function mergeManifestOverlay(base, overlay) {
       base.playerPrompt || overlay.playerPrompt
         ? { ...base.playerPrompt, ...overlay.playerPrompt }
         : undefined,
+    showChatWaitingHints: overlay.showChatWaitingHints ?? base.showChatWaitingHints,
     contacts: mergedContacts,
     files: mergedFiles,
     initialNotes: overlay.initialNotes ?? base.initialNotes,
@@ -601,6 +602,10 @@ function validateResolvedVariant({
             : 'player_name';
       }
     }
+  }
+
+  if (manifest.showChatWaitingHints !== undefined && typeof manifest.showChatWaitingHints !== 'boolean') {
+    errors.push(`[${label}] scenario.json "showChatWaitingHints" must be a boolean when provided.`);
   }
 
   const storyFileRef =

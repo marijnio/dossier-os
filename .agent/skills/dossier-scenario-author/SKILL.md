@@ -100,6 +100,7 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
   - `label`, `placeholder`, `helperText`, `defaultValue`: Form UI copy.
   - `required`: Boolean (defaults to `true`).
   - **Markdown & Template Interpolation:** Use `{{player_name}}` (or `{{any_ink_global}}`) inside `docs/*.md`, voice note transcripts, `initialNotes`, `# NOTE_ADD`, and manifest labels (`dayLabel`).
+- `showChatWaitingHints` (optional): Boolean (defaults to `true`). Set `false` to disable waiting hints in the Messages response footer (pending file/audio/email/note hooks, other-chat/Mail reply links, and "Active conversation is in another thread.") so it shows `"No reply needed right now."` instead.
 - `theme` (optional): Customize OS branding and desktop background without writing React code:
   - `osName`: Start Menu & taskbar branding (defaults to `"DossierOS"`).
   - `osVersion`: Start Menu version badge (defaults to `"v0.1"`).

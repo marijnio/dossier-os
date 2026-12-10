@@ -328,6 +328,7 @@ export function mergeScenarioManifest(
     isMultilingualOverlay: true,
     theme,
     playerPrompt,
+    showChatWaitingHints: overlay.showChatWaitingHints ?? base.showChatWaitingHints,
     contacts: mergedContacts,
     files: mergedFiles,
     initialNotes: overlay.initialNotes ?? base.initialNotes,

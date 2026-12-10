@@ -77,6 +77,7 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
 - **`stringsFile`** *(locale overlay optional)*: Path to a locale's translation catalog (defaults to `"strings.json"` for non-default locales using a shared root `story.ink`; set `false` to disable lookup).
 - **`startTime`**: 24-hour `"HH:MM"` string (e.g. `"09:00"`).
 - **`playerPrompt`**: Prompts for a pre-start variable (`variableName`, defaults to `"player_name"`) exposed to Ink `{var}` and `{{var}}` templates.
+- **`showChatWaitingHints`**: Optional boolean (defaults to `true`). Set to `false` to hide waiting hints in the Messages response footer (such as pending file/audio/email/note hooks, "Reply waiting in ...'s chat", and "A reply is waiting in Mail.") and show `"No reply needed right now."` instead.
 - **`theme`**: Customizes `osName`, `osVersion`, `windowTitle`, `wallpaperColor`, and `wallpaperImage`.
 - **`contacts[]`**: `id` must match `# SENDER:` tags; supports `pinned`, `status` (`"online" | "away" | "offline"`), and `hiddenByDefault`.
 - **`files[]`**:

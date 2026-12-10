@@ -16,6 +16,8 @@ export function MessagesApp() {
   const activeChoices = useOsStore((s) => s.activeChoices);
   const pendingInput = useOsStore((s) => s.pendingInput);
   const pendingHooks = useOsStore((s) => s.pendingHooks);
+  const manifest = useOsStore((s) => s.manifest);
+  const showChatWaitingHints = manifest?.showChatWaitingHints !== false;
 
   const selectContact = useOsStore((s) => s.selectContact);
   const selectChoice = useOsStore((s) => s.selectChoice);
@@ -359,22 +361,25 @@ export function MessagesApp() {
                     </button>
                   </div>
                 </form>
-              ) : isTyping || pendingHooks.length > 0 ? (
+              ) : isTyping ? (
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span>{t.messages.isTyping(activeContact.name)}</span>
+                </div>
+              ) : showChatWaitingHints && pendingHooks.length > 0 ? (
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <span>
-                    {isTyping
-                      ? t.messages.isTyping(activeContact.name)
-                      : pendingHooks[0].event === 'on_audio_play'
-                        ? t.messages.hookAudio
-                        : pendingHooks[0].event === 'on_email_read'
-                          ? t.messages.hookEmail
-                          : pendingHooks[0].event === 'on_note_open'
-                            ? t.messages.hookNote
-                            : t.messages.hookFile}
+                    {pendingHooks[0].event === 'on_audio_play'
+                      ? t.messages.hookAudio
+                      : pendingHooks[0].event === 'on_email_read'
+                        ? t.messages.hookEmail
+                        : pendingHooks[0].event === 'on_note_open'
+                          ? t.messages.hookNote
+                          : t.messages.hookFile}
                   </span>
                 </div>
-              ) : otherChatTargetContacts.length > 0 || hasEmailChoices ? (
+              ) : showChatWaitingHints && (otherChatTargetContacts.length > 0 || hasEmailChoices) ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {otherChatTargetContacts.map((targetContact) => (
                     <button
@@ -404,7 +409,7 @@ export function MessagesApp() {
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <span>
-                    {hasOtherChatChoices
+                    {showChatWaitingHints && hasOtherChatChoices
                       ? t.messages.activeInOtherThread
                       : t.messages.noReplyNeeded}
                   </span>

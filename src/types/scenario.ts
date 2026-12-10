@@ -73,6 +73,7 @@ export interface ScenarioLocaleOverlay {
   stringsFile?: string | false;
   theme?: ScenarioTheme;
   playerPrompt?: PlayerPromptConfig;
+  showChatWaitingHints?: boolean;
   contacts?: ScenarioContactOverride[];
   files?: ScenarioFileOverride[];
   initialNotes?: InitialNoteEntry[];
@@ -95,6 +96,7 @@ export interface ScenarioManifest {
   storyFile: string;
   theme?: ScenarioTheme;
   playerPrompt?: PlayerPromptConfig;
+  showChatWaitingHints?: boolean;
   contacts: Contact[];
   files: FileCatalogEntry[];
   initialNotes?: InitialNoteEntry[];
