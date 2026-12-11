@@ -11,7 +11,7 @@ Your scenario pack mounts into the container as a read-only volume so edits to `
 ```yaml
 services:
   dossier-os:
-    image: ghcr.io/marijnio/dossier-os:0.9.1
+    image: ghcr.io/marijnio/dossier-os:0.9.2
     ports:
       - "8080:80"
     # Optional: require a password before accessing scenarios
