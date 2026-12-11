@@ -102,6 +102,11 @@ export const enTranslations: UiTranslations = {
     expand: 'Expand',
     expandPreview: 'Expand preview',
     selectFile: 'Select a file to inspect its contents.',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    fitToWindow: 'Fit to window',
+    fitLabel: 'Fit',
+    closePreview: 'Close preview',
   },
   notes: {
     headerTitle: 'Incident Log',

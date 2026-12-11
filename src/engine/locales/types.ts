@@ -95,6 +95,11 @@ export interface UiTranslations {
     expand: string;
     expandPreview: string;
     selectFile: string;
+    zoomIn: string;
+    zoomOut: string;
+    fitToWindow: string;
+    fitLabel: string;
+    closePreview: string;
   };
   notes: {
     headerTitle: string;

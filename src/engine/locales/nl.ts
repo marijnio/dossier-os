@@ -102,6 +102,11 @@ export const nlTranslations: UiTranslations = {
     expand: 'Uitvouwen',
     expandPreview: 'Voorbeeld uitvouwen',
     selectFile: 'Selecteer een bestand om de inhoud te bekijken.',
+    zoomIn: 'Inzoomen',
+    zoomOut: 'Uitzoomen',
+    fitToWindow: 'Passend maken',
+    fitLabel: 'Passend',
+    closePreview: 'Voorbeeld sluiten',
   },
   notes: {
     headerTitle: 'Notities',

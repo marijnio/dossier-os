@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   Download,
@@ -20,6 +21,7 @@ import { resolveManifestAssetUrl } from '../../engine/scenarioLoader';
 import { useOsStore } from '../../store/useOsStore';
 import { MarkdownViewer } from '../shared/MarkdownViewer';
 import { AudioPlayer } from '../shared/AudioPlayer';
+import { ImageViewer } from '../shared/ImageViewer';
 
 const FOLDERS: FolderName[] = [
   'Documents',
@@ -43,6 +45,17 @@ export function FileExplorerApp() {
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [modalOpen, setModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [modalOpen]);
 
   const filesInFolder = (folder: FolderName): VirtualFile[] => {
     if (folder === 'Downloads') {
@@ -104,7 +117,10 @@ export function FileExplorerApp() {
     return `${channelLabel} · ${sender?.name ?? file.receivedVia.senderId}`;
   };
 
-  const renderPreviewContent = (file: VirtualFile) => {
+  const renderPreviewContent = (
+    file: VirtualFile,
+    variant: 'pane' | 'modal'
+  ) => {
     if (file.kind === 'markdown' || file.kind === 'text') {
       return (
         <div className="rounded border border-slate-200 bg-white p-6 shadow-2xs">
@@ -114,14 +130,14 @@ export function FileExplorerApp() {
     }
     if (file.kind === 'image') {
       return (
-        <div className="flex flex-col items-center justify-center gap-3">
-          <img
-            src={resolveManifestAssetUrl(scenarioId, file.path, manifest, file.assetScope)}
-            alt={file.name}
-            className="max-h-[380px] w-auto rounded border border-slate-300 bg-slate-900 object-contain shadow-sm"
-          />
-          <span className="font-mono text-[11px] text-slate-500">{file.path}</span>
-        </div>
+        <ImageViewer
+          key={`${variant}-${file.id}`}
+          src={resolveManifestAssetUrl(scenarioId, file.path, manifest, file.assetScope)}
+          alt={file.name}
+          caption={file.path}
+          variant={variant}
+          onRequestExpand={variant === 'pane' ? () => setModalOpen(true) : undefined}
+        />
       );
     }
     if (file.kind === 'audio') {
@@ -331,7 +347,7 @@ export function FileExplorerApp() {
         <section className="flex flex-1 min-w-0 flex-col bg-[#f8f9fa]">
           {selectedFile ? (
             <>
-              <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
+              <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     {getFileIcon(selectedFile.kind)}
@@ -356,8 +372,14 @@ export function FileExplorerApp() {
                 </button>
               </header>
 
-              <div className="flex-1 overflow-y-auto p-4">
-                {renderPreviewContent(selectedFile)}
+              <div
+                className={
+                  selectedFile.kind === 'image'
+                    ? 'flex flex-1 min-h-0 flex-col overflow-hidden p-4'
+                    : 'flex-1 overflow-y-auto p-4'
+                }
+              >
+                {renderPreviewContent(selectedFile, 'pane')}
               </div>
             </>
           ) : (
@@ -369,34 +391,51 @@ export function FileExplorerApp() {
       </div>
 
       {/* Expanded Preview Modal */}
-      {modalOpen && selectedFile && (
-        <div
-          onClick={() => setModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
-        >
+      {modalOpen &&
+        selectedFile &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-[3px] border border-slate-400 bg-white shadow-2xl"
+            onClick={(e) => {
+              e.stopPropagation();
+              setModalOpen(false);
+            }}
+            className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/60 p-4 sm:p-6"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 bg-[#f8f9fa] px-4 py-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                {getFileIcon(selectedFile.kind)}
-                <span>{selectedFile.name}</span>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={
+                selectedFile.kind === 'image'
+                  ? 'flex h-[88vh] w-[92vw] max-w-[1600px] flex-col overflow-hidden rounded-[3px] border border-slate-400 bg-white shadow-2xl'
+                  : 'flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-[3px] border border-slate-400 bg-white shadow-2xl'
+              }
+            >
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-[#f8f9fa] px-4 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  {getFileIcon(selectedFile.kind)}
+                  <span>{selectedFile.name}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label={t.explorer.closePreview}
+                  className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 cursor-pointer"
+              <div
+                className={
+                  selectedFile.kind === 'image'
+                    ? 'flex flex-1 min-h-0 flex-col overflow-hidden bg-[#f8f9fa]'
+                    : 'flex-1 overflow-y-auto bg-[#f8f9fa] p-6'
+                }
               >
-                <X className="h-4 w-4" />
-              </button>
+                {renderPreviewContent(selectedFile, 'modal')}
+              </div>
             </div>
-            <div className="flex-1 overflow-y-auto bg-[#f8f9fa] p-6">
-              {renderPreviewContent(selectedFile)}
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
