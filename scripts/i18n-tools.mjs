@@ -4,6 +4,10 @@ import {
   collectInkFiles,
   resolveScenariosDir,
 } from './compile-ink.mjs';
+import {
+  extractRelativeTimeTokens,
+  parseRelativeTimeExpression,
+} from '../src/engine/relativeTimeCore.mjs';
 
 const VALID_LOCALE_RE = /^[a-z]{2}(?:-[a-z0-9]{2,8})*$/i;
 const SIMPLE_PLACEHOLDER_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
@@ -47,6 +51,11 @@ export function extractPlaceholders(text) {
   for (const match of text.matchAll(SIMPLE_PLACEHOLDER_RE)) {
     const key = match[1] || match[2];
     if (key) found.add(key);
+  }
+  for (const tok of extractRelativeTimeTokens(text)) {
+    const parsed = parseRelativeTimeExpression(tok.expr);
+    const norm = parsed.ok ? parsed.normalized : tok.expr.trim().toLowerCase();
+    found.add(`@time(${norm})`);
   }
   return Array.from(found).sort();
 }

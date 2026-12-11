@@ -53,6 +53,14 @@ export interface PlayerPromptConfig {
   required?: boolean;
 }
 
+export interface ScenarioTimeFormats {
+  date?: string;
+  time?: string;
+  timeSec?: string;
+  dateTime?: string;
+  dateTimeSec?: string;
+}
+
 export interface InitialNoteEntry {
   id?: string;
   title: string;
@@ -68,6 +76,9 @@ export interface ScenarioLocaleOverlay {
   subtitle?: string;
   description?: string;
   startTime?: string;
+  startDate?: string;
+  liveClock?: boolean;
+  timeFormats?: ScenarioTimeFormats;
   dayLabel?: string;
   storyFile?: string;
   stringsFile?: string | false;
@@ -92,6 +103,9 @@ export interface ScenarioManifest {
   storyScope?: AssetScope;
   stringsFile?: string;
   startTime: string;
+  startDate?: string;
+  liveClock?: boolean;
+  timeFormats?: ScenarioTimeFormats;
   dayLabel: string;
   storyFile: string;
   theme?: ScenarioTheme;

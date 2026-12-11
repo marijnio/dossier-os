@@ -51,6 +51,7 @@ export interface ParsedTagBundle {
   noteAdds: ParsedNoteAddTag[];
   advanceMinutes: number;
   setTimeMinutes?: number;
+  setTimeNow?: boolean;
   setDayLabel?: string;
   contactUnlocks: string[];
   contactStatuses: ParsedContactStatusTag[];
@@ -281,6 +282,11 @@ export function parseInkTags(rawTags: string[]): ParsedTagBundle {
         break;
       }
       case 'SET_TIME': {
+        if (value.trim().toLowerCase() === 'now') {
+          bundle.setTimeNow = true;
+          bundle.setTimeMinutes = undefined;
+          break;
+        }
         const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(value);
         if (!match) {
           bundle.unknownTags.push(trimmed);
@@ -292,6 +298,7 @@ export function parseInkTags(rawTags: string[]): ParsedTagBundle {
           bundle.unknownTags.push(trimmed);
           break;
         }
+        bundle.setTimeNow = false;
         bundle.setTimeMinutes = hours * 60 + mins;
         break;
       }

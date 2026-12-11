@@ -7,6 +7,7 @@ import {
 } from '../../engine/audioFallback';
 import { resolveManifestAssetUrl } from '../../engine/scenarioLoader';
 import { selectTranslations } from '../../engine/i18n';
+import { normalizeScenarioPath } from '../../engine/tagParser';
 import { interpolateTemplate } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
 
@@ -42,10 +43,19 @@ export function AudioPlayer({
   onOpenInExplorer,
 }: AudioPlayerProps) {
   const scenarioId = useOsStore((s) => s.scenarioId);
+  const scenarioLocale = useOsStore((s) => s.scenarioLocale);
   const manifest = useOsStore((s) => s.manifest);
+  const clockEpochMs = useOsStore((s) => s.clockEpochMs);
+  const files = useOsStore((s) => s.files);
   const muted = useOsStore((s) => s.muted);
   const templateVars = useOsStore((s) => s.templateVars);
   const t = useOsStore(selectTranslations);
+  const normalizedPath = normalizeScenarioPath(
+    path.trim().startsWith('@shared/')
+      ? path.trim().slice('@shared/'.length)
+      : path
+  );
+  const matchedFile = files.find((f) => f.id === normalizedPath);
 
   const audioUrl = useMemo(
     () => resolveManifestAssetUrl(scenarioId, path, manifest),
@@ -287,7 +297,11 @@ export function AudioPlayer({
           <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             {t.shared.autoTranscript}
           </span>
-          {interpolateTemplate(transcript, templateVars)}
+          {interpolateTemplate(transcript, templateVars, {
+            now: matchedFile?.unlockedAtMs ?? clockEpochMs,
+            locale: scenarioLocale,
+            formats: manifest?.timeFormats,
+          })}
         </div>
       )}
     </div>

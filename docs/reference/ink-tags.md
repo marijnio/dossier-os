@@ -19,7 +19,7 @@ Ink treats bare `|` as an inline alternation delimiter. Whenever a tag uses pipe
 | `# FILE_UNLOCK: <path> [\| folder: <name>] [\| name: <label>]` | Unlocks a file directly in File Explorer. |
 | `# NOTE_ADD: <title> \| content: <text> [\| id: <note_id>]` | Adds a note in **Notes** stamped with the current clock, triggers a toast, and increments the Notes unread badge. Supports `\n` line breaks and `{{template}}` vars. |
 | `# ADVANCE_TIME: <minutes>` | Advances the in-world taskbar clock by `<minutes>` integer minutes. |
-| `# SET_TIME: <HH:MM>` | Sets the in-world taskbar clock directly to 24-hour `<HH:MM>`. |
+| `# SET_TIME: <HH:MM \| now>` | Sets the in-world taskbar clock directly to 24-hour `<HH:MM>` or `now` to sync with real local time. |
 | `# SET_DAY: <label>` | Updates the day/phase label shown in the System Tray and Notifications header. |
 | `# CONTACT_UNLOCK: <contact_id>` | Reveals a contact marked `hiddenByDefault: true` in Messages. |
 | `# CONTACT_STATUS: <contact_id> \| online\|away\|offline` | Updates a contact's presence indicator in Messages. |

@@ -46,6 +46,7 @@ import {
   type ScenarioVariantSummary,
 } from '../engine/scenarioLoader';
 import { playNotificationChime } from '../engine/soundEffects';
+import type { RelativeTimeContext } from '../engine/relativeTime';
 import {
   resolveLocalizedFileUnlockName,
   resolveLocalizedLine,
@@ -219,6 +220,7 @@ type DispatchBeat =
   | { kind: 'wait'; ms: number; showMailSync?: boolean }
   | { kind: 'advance_time'; minutes: number }
   | { kind: 'set_time'; minutes: number }
+  | { kind: 'set_time_now' }
   | { kind: 'set_day'; dayLabel: string }
   | { kind: 'contact_unlock'; contactId: string }
   | { kind: 'contact_status'; contactId: string; status: 'online' | 'away' | 'offline' }
@@ -231,6 +233,7 @@ type DispatchBeat =
     transcript?: string;
     receivedVia?: { channel: Channel; senderId: string };
     notify?: boolean;
+    unlockedAtMs?: number;
   }
   | { kind: 'add_note'; id?: string; title: string; content: string }
   | { kind: 'chat'; message: ChatMessage; typingDelayMs: number }
@@ -290,6 +293,8 @@ export interface PersistedSnapshot {
   scenarioLocale?: ScenarioLocale;
   inkStateJson: string;
   clockMinutes: number;
+  clockEpochMs?: number;
+  liveClockOffsetMs?: number;
   dayLabel: string;
   contacts: Contact[];
   unlockedContactIds: string[];
@@ -578,7 +583,120 @@ function persistCheckpointsToStorage(
   }
 }
 
-function buildInitialFiles(manifest: ScenarioManifest, startTime: string): VirtualFile[] {
+function parseIsoDateParts(
+  raw?: string
+): { year: number; month: number; day: number } | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'today') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(year, month - 1, day);
+  if (
+    probe.getFullYear() !== year ||
+    probe.getMonth() !== month - 1 ||
+    probe.getDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function resolveInitialClock(
+  manifest: ScenarioManifest,
+  now = new Date()
+): {
+  clockMinutes: number;
+  clockEpochMs: number;
+  liveClockEnabled: boolean;
+  liveClockOffsetMs: number;
+} {
+  const rawStartTime = (manifest.startTime || '09:00').trim();
+  const isStartNow = rawStartTime.toLowerCase() === 'now';
+  const customDate = parseIsoDateParts(manifest.startDate);
+
+  let startDateObj: Date;
+  let clockMinutes: number;
+
+  if (isStartNow) {
+    if (customDate) {
+      startDateObj = new Date(
+        customDate.year,
+        customDate.month - 1,
+        customDate.day,
+        now.getHours(),
+        now.getMinutes(),
+        now.getSeconds(),
+        now.getMilliseconds()
+      );
+    } else {
+      startDateObj = new Date(now.getTime());
+    }
+    clockMinutes = startDateObj.getHours() * 60 + startDateObj.getMinutes();
+  } else {
+    clockMinutes = parseClockMinutes(rawStartTime);
+    const wrapped = ((Math.floor(clockMinutes) % 1440) + 1440) % 1440;
+    const hours = Math.floor(wrapped / 60);
+    const mins = wrapped % 60;
+    const baseYear = customDate?.year ?? now.getFullYear();
+    const baseMonth = (customDate?.month ?? now.getMonth() + 1) - 1;
+    const baseDay = customDate?.day ?? now.getDate();
+    startDateObj = new Date(baseYear, baseMonth, baseDay, hours, mins, 0, 0);
+  }
+
+  const clockEpochMs = startDateObj.getTime();
+  const liveClockEnabled =
+    typeof manifest.liveClock === 'boolean' ? manifest.liveClock : isStartNow;
+  const liveClockOffsetMs = clockEpochMs - now.getTime();
+
+  return {
+    clockMinutes,
+    clockEpochMs,
+    liveClockEnabled,
+    liveClockOffsetMs,
+  };
+}
+
+function getCurrentClockEpochMs(state: {
+  liveClockEnabled: boolean;
+  liveClockOffsetMs: number;
+  clockEpochMs: number;
+}): number {
+  return state.liveClockEnabled
+    ? Date.now() + state.liveClockOffsetMs
+    : state.clockEpochMs;
+}
+
+function applySetTimeOnEpoch(baseEpochMs: number, targetMinutes: number): number {
+  const d = new Date(baseEpochMs);
+  const wrapped = ((Math.floor(targetMinutes) % 1440) + 1440) % 1440;
+  d.setHours(Math.floor(wrapped / 60), wrapped % 60, 0, 0);
+  return d.getTime();
+}
+
+function reconstructLegacyClockEpochMs(
+  saved: Partial<PersistedSnapshot>,
+  clockMinutes: number
+): number {
+  const parsedSession =
+    typeof saved.sessionStartedAt === 'string'
+      ? new Date(saved.sessionStartedAt)
+      : null;
+  const base =
+    parsedSession && !Number.isNaN(parsedSession.getTime())
+      ? parsedSession
+      : new Date();
+  return applySetTimeOnEpoch(base.getTime(), clockMinutes);
+}
+
+function buildInitialFiles(
+  manifest: ScenarioManifest,
+  startTime: string,
+  startEpochMs: number
+): VirtualFile[] {
   return manifest.files
     .filter((f) => f.unlockedByDefault)
     .map((entry) => {
@@ -590,6 +708,7 @@ function buildInitialFiles(manifest: ScenarioManifest, startTime: string): Virtu
         assetScope:
           entry.assetScope ?? (manifest.isMultilingualOverlay ? 'locale' : 'root'),
         unlockedAt: startTime,
+        unlockedAtMs: startEpochMs,
         opened: false,
       };
     });
@@ -599,14 +718,17 @@ function buildInitialNotes(
   manifest: ScenarioManifest,
   startTimeStr: string,
   templateVars: Record<string, string>,
-  appLocale: AppLocale
+  appLocale: AppLocale,
+  timeCtx?: RelativeTimeContext
 ): NoteItem[] {
   if (Array.isArray(manifest.initialNotes) && manifest.initialNotes.length > 0) {
     return manifest.initialNotes.map((entry, idx) => ({
       id: entry.id?.trim() || `note_init_${idx + 1}`,
-      title: interpolateTemplate(entry.title, templateVars),
-      content: interpolateTemplate(entry.content, templateVars),
-      updatedAt: entry.updatedAt?.trim() || startTimeStr,
+      title: interpolateTemplate(entry.title, templateVars, timeCtx),
+      content: interpolateTemplate(entry.content, templateVars, timeCtx),
+      updatedAt: entry.updatedAt?.trim()
+        ? interpolateTemplate(entry.updatedAt.trim(), templateVars, timeCtx)
+        : startTimeStr,
     }));
   }
   return [
@@ -724,7 +846,11 @@ export interface OsState {
 
   // In-world clock & day/phase
   clockMinutes: number;
+  clockEpochMs: number;
+  liveClockEnabled: boolean;
+  liveClockOffsetMs: number;
   dayLabel: string;
+  syncLiveClock: () => void;
 
   // Contacts & Messages
   contacts: Contact[];
@@ -1028,6 +1154,7 @@ export const useOsStore = create<OsState>((set, get) => {
       transcript?: string;
       receivedVia?: { channel: Channel; senderId: string };
       notify?: boolean;
+      unlockedAtMs?: number;
     }
   ): VirtualFile {
     const trimmedRaw = rawPath.trim();
@@ -1041,6 +1168,7 @@ export const useOsStore = create<OsState>((set, get) => {
       (f) => normalizeScenarioPath(f.path) === normalized
     );
     const inferred = inferFileMeta(normalized);
+    const resolvedEpochMs = opts?.unlockedAtMs ?? getCurrentClockEpochMs(state);
     const clockStr = formatClock24(state.clockMinutes);
 
     if (existing) {
@@ -1082,6 +1210,7 @@ export const useOsStore = create<OsState>((set, get) => {
       transcript: opts?.transcript ?? catalogEntry?.transcript,
       assetScope,
       unlockedAt: clockStr,
+      unlockedAtMs: resolvedEpochMs,
       opened: false,
       receivedVia: opts?.receivedVia,
     };
@@ -1136,6 +1265,8 @@ export const useOsStore = create<OsState>((set, get) => {
       scenarioLocale: state.scenarioLocale,
       inkStateJson: storyInstance.state.ToJson(),
       clockMinutes: state.clockMinutes,
+      clockEpochMs: getCurrentClockEpochMs(state),
+      liveClockOffsetMs: state.liveClockOffsetMs,
       dayLabel: state.dayLabel,
       contacts: state.contacts,
       unlockedContactIds: state.unlockedContactIds,
@@ -1219,11 +1350,34 @@ export const useOsStore = create<OsState>((set, get) => {
         : {};
     const templateVars = collectTemplateVars(playerVariables);
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const sessionStartedAt =
       typeof saved.sessionStartedAt === 'string' && saved.sessionStartedAt.trim()
         ? saved.sessionStartedAt
         : nowIso;
+
+    const liveClockEnabled =
+      typeof manifest.liveClock === 'boolean'
+        ? manifest.liveClock
+        : manifest.startTime.trim().toLowerCase() === 'now';
+    const liveClockOffsetMs =
+      typeof saved.liveClockOffsetMs === 'number' &&
+      Number.isFinite(saved.liveClockOffsetMs)
+        ? saved.liveClockOffsetMs
+        : 0;
+    let restoredClockMinutes = saved.clockMinutes;
+    let restoredClockEpochMs: number;
+    if (liveClockEnabled) {
+      restoredClockEpochMs = nowMs + liveClockOffsetMs;
+      const d = new Date(restoredClockEpochMs);
+      restoredClockMinutes = d.getHours() * 60 + d.getMinutes();
+    } else {
+      restoredClockEpochMs =
+        typeof saved.clockEpochMs === 'number' && Number.isFinite(saved.clockEpochMs)
+          ? saved.clockEpochMs
+          : reconstructLegacyClockEpochMs(saved, restoredClockMinutes);
+    }
     const restoredLogs: DebugLogEntry[] = Array.isArray(saved.debugLogs)
       ? saved.debugLogs.map((entry) => ({
           ...entry,
@@ -1245,7 +1399,10 @@ export const useOsStore = create<OsState>((set, get) => {
       toasts: [],
       notifications: [],
       typingContactId: null,
-      clockMinutes: saved.clockMinutes,
+      clockMinutes: restoredClockMinutes,
+      clockEpochMs: restoredClockEpochMs,
+      liveClockEnabled,
+      liveClockOffsetMs,
       dayLabel: saved.dayLabel || manifest.dayLabel || 'Day 1',
       contacts,
       unlockedContactIds,
@@ -1443,11 +1600,38 @@ export const useOsStore = create<OsState>((set, get) => {
             break;
           }
           case 'advance_time': {
-            set((s) => ({ clockMinutes: s.clockMinutes + beat.minutes }));
+            set((s) => ({
+              clockMinutes: s.clockMinutes + beat.minutes,
+              clockEpochMs: s.clockEpochMs + beat.minutes * 60_000,
+              liveClockOffsetMs: s.liveClockEnabled
+                ? s.liveClockOffsetMs + beat.minutes * 60_000
+                : s.liveClockOffsetMs,
+            }));
             break;
           }
           case 'set_time': {
-            set({ clockMinutes: beat.minutes });
+            set((s) => {
+              const nextEpoch = applySetTimeOnEpoch(
+                getCurrentClockEpochMs(s),
+                beat.minutes
+              );
+              return {
+                clockMinutes: beat.minutes,
+                clockEpochMs: nextEpoch,
+                liveClockOffsetMs: s.liveClockEnabled
+                  ? nextEpoch - Date.now()
+                  : s.liveClockOffsetMs,
+              };
+            });
+            break;
+          }
+          case 'set_time_now': {
+            const now = new Date();
+            set({
+              clockMinutes: now.getHours() * 60 + now.getMinutes(),
+              clockEpochMs: now.getTime(),
+              liveClockOffsetMs: 0,
+            });
             break;
           }
           case 'set_day': {
@@ -1478,6 +1662,7 @@ export const useOsStore = create<OsState>((set, get) => {
               transcript: beat.transcript,
               receivedVia: beat.receivedVia,
               notify: beat.notify,
+              unlockedAtMs: beat.unlockedAtMs,
             });
             break;
           }
@@ -1670,6 +1855,7 @@ export const useOsStore = create<OsState>((set, get) => {
     let reactionPausePending = Boolean(opts?.afterPlayerChat);
     let emailReplyDelayPending = Boolean(opts?.afterEmailReply);
     let hasActiveEmailDraftInBeat = false;
+    let runningClockEpochMs = getCurrentClockEpochMs(get());
 
     const maxSteps = 200;
     let steps = 0;
@@ -1680,25 +1866,48 @@ export const useOsStore = create<OsState>((set, get) => {
       const rawTags = storyInstance.currentTags ?? [];
       const vars = collectTemplateVars(get().playerVariables);
       const parsed = parseInkTags(rawTags);
+
+      if (parsed.setTimeNow) {
+        runningClockEpochMs = Date.now();
+      } else if (parsed.setTimeMinutes !== undefined) {
+        runningClockEpochMs = applySetTimeOnEpoch(
+          runningClockEpochMs,
+          parsed.setTimeMinutes
+        );
+      }
+      if (parsed.advanceMinutes > 0) {
+        runningClockEpochMs += parsed.advanceMinutes * 60_000;
+      }
+
+      const beatState = get();
+      const beatTimeCtx: RelativeTimeContext = {
+        now: runningClockEpochMs,
+        locale: beatState.scenarioLocale,
+        formats: beatState.manifest?.timeFormats,
+      };
+
       const line = resolveLocalizedLine(
         rawLine.trim(),
         parsed.stringId,
         storyStrings,
-        vars
+        vars,
+        beatTimeCtx
       );
       const interpolatedSubject = resolveLocalizedTagValue(
         parsed.subject,
         parsed.stringId,
         'subject',
         storyStrings,
-        vars
+        vars,
+        beatTimeCtx
       );
       const interpolatedDayLabel = resolveLocalizedTagValue(
         parsed.setDayLabel,
         parsed.stringId,
         'set_day',
         storyStrings,
-        vars
+        vars,
+        beatTimeCtx
       );
 
       if (parsed.unknownTags.length > 0) {
@@ -1777,6 +1986,11 @@ export const useOsStore = create<OsState>((set, get) => {
         reactionPausePending = false;
       }
 
+      if (parsed.setTimeNow) {
+        dispatchQueue.push({
+          kind: 'set_time_now',
+        });
+      }
       if (parsed.setTimeMinutes !== undefined) {
         dispatchQueue.push({
           kind: 'set_time',
@@ -1820,9 +2034,11 @@ export const useOsStore = create<OsState>((set, get) => {
             idx,
             parsed.stringId,
             storyStrings,
-            vars
+            vars,
+            beatTimeCtx
           ),
           notify: true,
+          unlockedAtMs: runningClockEpochMs,
         });
       });
 
@@ -1833,7 +2049,8 @@ export const useOsStore = create<OsState>((set, get) => {
           idx,
           parsed.stringId,
           storyStrings,
-          vars
+          vars,
+          beatTimeCtx
         );
         dispatchQueue.push({
           kind: 'add_note',
@@ -1853,6 +2070,7 @@ export const useOsStore = create<OsState>((set, get) => {
             kind: 'unlock_file',
             path: attPath,
             receivedVia: { channel: 'chat', senderId: currentSenderId },
+            unlockedAtMs: runningClockEpochMs,
           });
         }
 
@@ -1866,14 +2084,15 @@ export const useOsStore = create<OsState>((set, get) => {
           );
           const resolvedDuration = vn.duration ?? catalogEntry?.duration ?? '0:15';
           const catalogTranscript = catalogEntry?.transcript
-            ? interpolateTemplate(catalogEntry.transcript, vars)
+            ? interpolateTemplate(catalogEntry.transcript, vars, beatTimeCtx)
             : undefined;
           const tagTranscript = resolveLocalizedTagValue(
             vn.transcript,
             parsed.stringId,
             'voice.transcript',
             storyStrings,
-            vars
+            vars,
+            beatTimeCtx
           );
           const resolvedTranscript = vn.replaceLine
             ? (tagTranscript ?? (line || catalogTranscript))
@@ -1887,6 +2106,7 @@ export const useOsStore = create<OsState>((set, get) => {
             duration: resolvedDuration,
             transcript: resolvedTranscript,
             receivedVia: { channel: 'chat', senderId: currentSenderId },
+            unlockedAtMs: runningClockEpochMs,
           });
 
           dispatchQueue.push({
@@ -1998,14 +2218,16 @@ export const useOsStore = create<OsState>((set, get) => {
             parsed.stringId,
             'input.placeholder',
             storyStrings,
-            vars
+            vars,
+            beatTimeCtx
           ),
           buttonLabel: resolveLocalizedTagValue(
             parsed.input.buttonLabel,
             parsed.stringId,
             'input.button',
             storyStrings,
-            vars
+            vars,
+            beatTimeCtx
           ),
           targetContactId: parsed.input.targetContactId || currentSenderId,
           targetKnot: parsed.input.targetKnot,
@@ -2035,6 +2257,12 @@ export const useOsStore = create<OsState>((set, get) => {
     }));
 
     if (!shouldPauseForContinueHook && !pendingInputForBeat) {
+      const choicesState = get();
+      const choicesTimeCtx: RelativeTimeContext = {
+        now: runningClockEpochMs,
+        locale: choicesState.scenarioLocale,
+        formats: choicesState.manifest?.timeFormats,
+      };
       const choices: ActiveChoice[] = storyInstance.currentChoices.map((c) => {
         const choiceTags = parseInkTags(c.tags ?? []);
         const channel = choiceTags.channel ?? currentChannel;
@@ -2067,7 +2295,8 @@ export const useOsStore = create<OsState>((set, get) => {
             c.text.trim(),
             choiceTags.stringId,
             storyStrings,
-            latestVars
+            latestVars,
+            choicesTimeCtx
           ),
           channel,
           targetId,
@@ -2136,7 +2365,27 @@ export const useOsStore = create<OsState>((set, get) => {
     instantTyping: false,
 
     clockMinutes: 9 * 60,
+    clockEpochMs: Date.now(),
+    liveClockEnabled: false,
+    liveClockOffsetMs: 0,
     dayLabel: 'Day 1',
+    syncLiveClock: () => {
+      const state = get();
+      if (!state.liveClockEnabled) return;
+      const currentMs = Date.now() + state.liveClockOffsetMs;
+      const d = new Date(currentMs);
+      const nextMinutes = d.getHours() * 60 + d.getMinutes();
+      const prevWrapped = ((Math.floor(state.clockMinutes) % 1440) + 1440) % 1440;
+      if (
+        nextMinutes !== prevWrapped ||
+        Math.abs(currentMs - state.clockEpochMs) >= 60_000
+      ) {
+        set({
+          clockMinutes: nextMinutes,
+          clockEpochMs: currentMs,
+        });
+      }
+    },
 
     contacts: [],
     unlockedContactIds: [],
@@ -2407,7 +2656,8 @@ export const useOsStore = create<OsState>((set, get) => {
           defaultLocale
         );
 
-        const startMinutes = parseClockMinutes(manifest.startTime || '09:00');
+        const initialClock = resolveInitialClock(manifest);
+        const startMinutes = initialClock.clockMinutes;
         const startTimeStr = formatClock24(startMinutes);
         const initialUnlockedContacts = manifest.contacts
           .filter((c) => !c.hiddenByDefault)
@@ -2420,7 +2670,11 @@ export const useOsStore = create<OsState>((set, get) => {
           manifest.contacts[0]?.id ??
           null;
 
-        const initialFiles = buildInitialFiles(manifest, startTimeStr);
+        const initialFiles = buildInitialFiles(
+          manifest,
+          startTimeStr,
+          initialClock.clockEpochMs
+        );
 
         set({
           scenarioId: resolvedId,
@@ -2506,15 +2760,22 @@ export const useOsStore = create<OsState>((set, get) => {
         }
 
         const initialTemplateVars = collectTemplateVars(resolvedVars);
+        const startTimeCtx: RelativeTimeContext = {
+          now: initialClock.clockEpochMs,
+          locale: resolvedLocale,
+          formats: manifest.timeFormats,
+        };
         const initialNotes = buildInitialNotes(
           manifest,
           startTimeStr,
           initialTemplateVars,
-          appLocale
+          appLocale,
+          startTimeCtx
         );
         const initialDayLabel = interpolateTemplate(
           manifest.dayLabel || 'Day 1',
-          initialTemplateVars
+          initialTemplateVars,
+          startTimeCtx
         );
 
         set({
@@ -2528,6 +2789,9 @@ export const useOsStore = create<OsState>((set, get) => {
           toasts: [],
           notifications: [],
           clockMinutes: startMinutes,
+          clockEpochMs: initialClock.clockEpochMs,
+          liveClockEnabled: initialClock.liveClockEnabled,
+          liveClockOffsetMs: initialClock.liveClockOffsetMs,
           dayLabel: initialDayLabel,
           contacts: manifest.contacts,
           unlockedContactIds: initialUnlockedContacts,

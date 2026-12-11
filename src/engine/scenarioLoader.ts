@@ -9,6 +9,7 @@ import type {
   ScenarioLocaleOverlay,
   ScenarioManifest,
   ScenarioTheme,
+  ScenarioTimeFormats,
 } from '../types/scenario';
 import { normalizeScenarioLocale } from './locales';
 import type { StoryStringCatalog } from './storyStrings';
@@ -238,6 +239,14 @@ export function mergeScenarioManifest(
         }
       : undefined;
 
+  const timeFormats: ScenarioTimeFormats | undefined =
+    base.timeFormats || overlay.timeFormats
+      ? {
+          ...base.timeFormats,
+          ...overlay.timeFormats,
+        }
+      : undefined;
+
   const mergedContacts: Contact[] = (base.contacts ?? []).map((c) => ({ ...c }));
   for (const ov of overlay.contacts ?? []) {
     const existingIdx = mergedContacts.findIndex((c) => c.id === ov.id);
@@ -317,6 +326,9 @@ export function mergeScenarioManifest(
     subtitle: pickStr(overlay.subtitle, base.subtitle),
     description: pickStr(overlay.description, base.description),
     startTime: pickStr(overlay.startTime, base.startTime),
+    startDate: pickStr(overlay.startDate, base.startDate) || undefined,
+    liveClock: overlay.liveClock ?? base.liveClock,
+    timeFormats,
     dayLabel: pickStr(overlay.dayLabel, base.dayLabel),
     storyFile: resolvedStoryFile,
     storyScope,

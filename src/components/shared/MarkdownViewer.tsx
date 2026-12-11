@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { resolveManifestAssetUrl } from '../../engine/scenarioLoader';
 import { selectTranslations } from '../../engine/i18n';
+import { normalizeScenarioPath } from '../../engine/tagParser';
 import { interpolateTemplate } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
 
@@ -23,10 +24,19 @@ interface MarkdownViewerProps {
 
 export function MarkdownViewer({ path }: MarkdownViewerProps) {
   const scenarioId = useOsStore((s) => s.scenarioId);
+  const scenarioLocale = useOsStore((s) => s.scenarioLocale);
   const manifest = useOsStore((s) => s.manifest);
+  const clockEpochMs = useOsStore((s) => s.clockEpochMs);
+  const files = useOsStore((s) => s.files);
   const templateVars = useOsStore((s) => s.templateVars);
   const t = useOsStore(selectTranslations);
   const url = resolveManifestAssetUrl(scenarioId, path, manifest);
+  const normalizedPath = normalizeScenarioPath(
+    path.trim().startsWith('@shared/')
+      ? path.trim().slice('@shared/'.length)
+      : path
+  );
+  const matchedFile = files.find((f) => f.id === normalizedPath);
 
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +96,11 @@ export function MarkdownViewer({ path }: MarkdownViewerProps) {
         remarkPlugins={REMARK_PLUGINS}
         components={MARKDOWN_COMPONENTS}
       >
-        {interpolateTemplate(content ?? '', templateVars)}
+        {interpolateTemplate(content ?? '', templateVars, {
+          now: matchedFile?.unlockedAtMs ?? clockEpochMs,
+          locale: scenarioLocale,
+          formats: manifest?.timeFormats,
+        })}
       </ReactMarkdown>
     </div>
   );

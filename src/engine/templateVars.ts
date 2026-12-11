@@ -1,5 +1,6 @@
 import type { PlayerPromptConfig, ScenarioLocale } from '../types/scenario';
 import { resolveAppLocale, type AppLocale } from './locales';
+import { interpolateRelativeTimes, type RelativeTimeContext } from './relativeTime';
 
 export interface ResolvedPlayerPrompt {
   variableName: string;
@@ -53,16 +54,26 @@ export function sanitizePlayerInput(raw: string): string {
 
 export function interpolateTemplate(
   text: string,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  timeCtx?: RelativeTimeContext
 ): string {
-  if (!text || !text.includes('{{')) {
+  if (!text) {
     return text;
   }
 
-  return text.replace(TEMPLATE_TOKEN_RE, (fullMatch, key: string) => {
-    if (Object.prototype.hasOwnProperty.call(vars, key)) {
-      return vars[key];
-    }
-    return fullMatch;
-  });
+  let result = text;
+  if (result.includes('{{')) {
+    result = result.replace(TEMPLATE_TOKEN_RE, (fullMatch, key: string) => {
+      if (Object.prototype.hasOwnProperty.call(vars, key)) {
+        return vars[key];
+      }
+      return fullMatch;
+    });
+  }
+
+  if (timeCtx && result.includes('@time(')) {
+    result = interpolateRelativeTimes(result, timeCtx);
+  }
+
+  return result;
 }

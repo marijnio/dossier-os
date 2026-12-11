@@ -93,7 +93,10 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
 
 ### Field Notes
 - `locale` (optional): Legacy single-language hint (any valid BCP-47/ISO tag like `"en"`, `"nl"`, `"de"`). For scenarios offered in multiple languages, use `locales` + `defaultLocale` with `locales/<lang>/` overlays (see Section 5). Note that internal `files[].folder` enum values in `scenario.json` must remain `"Documents" | "Images" | "Voice Notes" | "Downloads"` in every locale.
-- `startTime`: 24-hour `"HH:MM"` string (e.g. `"09:00"`).
+- `startTime`: 24-hour `"HH:MM"` string (e.g. `"09:00"`), or `"now"` to anchor the scenario to the player's current local clock and date (with live minute ticking enabled by default).
+- `startDate` (optional): `"YYYY-MM-DD"` or `"today"` (defaults to today's local date). Useful when testing fixed historical dates alongside relative times.
+- `liveClock` (optional): Boolean controlling whether the taskbar clock ticks forward in real time (defaults to `true` when `startTime` is `"now"`, `false` otherwise).
+- `timeFormats` (optional): Scenario-level default formatting overrides per `@time(...)` precision (`{ "date"?, "time"?, "timeSec"?, "dateTime"?, "dateTimeSec"? }`).
 - `playerPrompt` (optional): Prompts the player for a pre-start variable (typically their name) before launching a fresh scenario:
   - `enabled`: Boolean (defaults to `true` when `playerPrompt` is present).
   - `variableName`: Ink & template variable identifier (defaults to `"player_name"`). Declare `VAR player_name = "Default"` in `story.ink` to use `{player_name}` in dialogue, choices, and `# TAG` directives.
@@ -136,7 +139,7 @@ DossierOS interprets Ink `#` tags attached to story lines and choices as desktop
 | `# FILE_UNLOCK: <path>` | Unlocks a file directly in File Explorer (optional `\| folder: Documents \| name: Custom.md`). |
 | `# NOTE_ADD: <title> \| content: <text>` | Appends a new note in **Notes** stamped with the current clock, shows a toast notification, and increments the Notes unread badge until opened. Supports optional `\| id: <note_id>`, `\\|` escaping in `.ink`, `\n` line breaks, and `{{template}}` vars. |
 | `# ADVANCE_TIME: <minutes>` | Advances the in-world taskbar clock by `<minutes>` integer minutes. |
-| `# SET_TIME: <HH:MM>` | Sets the in-world taskbar clock directly to 24-hour `<HH:MM>` (e.g., `14:30`). |
+| `# SET_TIME: <HH:MM \| now>` | Sets the in-world taskbar clock directly to 24-hour `<HH:MM>` (e.g., `14:30`) or `now` to sync with the current real local time. |
 | `# SET_DAY: <label>` | Updates the current day/phase label shown in the System Tray and Notifications header (e.g., `Phase 2 · Escalation`). |
 | `# CONTACT_UNLOCK: <contact_id>` | Reveals a contact marked `hiddenByDefault: true` in Messages. |
 | `# CONTACT_STATUS: <contact_id> \| online\|away\|offline` | Updates a contact's presence indicator in Messages (escape `\|` as `\\|` in `.ink` source). |
@@ -246,6 +249,19 @@ This is especially helpful when DossierOS acts as a companion workbench alongsid
 ```
 
 Plain text without Markdown delimiters and line breaks render as-is, and Ink `{variable}` interpolation runs before inline formatting so interpolated values inside `` `{case_id}` `` are also copyable.
+
+### Relative Times (`@time(...)`)
+Use `@time(<expression>[, <format>])` anywhere in `story.ink` (dialogue lines, choices, `# SUBJECT:`, `# NOTE_ADD:`, `# SET_DAY:`, transcripts, backtick copy chips `` `@time(T-00:01:04)` ``), `docs/*.md`, `initialNotes`, `dayLabel`, and `strings.json` to resolve dates and times relative to the scenario's current clock:
+
+- **Supported expressions:**
+  - `now`, `today`, `yesterday`, `tomorrow`, `day before yesterday`, `day after tomorrow`
+  - `last <weekday>` / `next <weekday>` (e.g. `last Friday`, `next Mon`)
+  - `<N> <unit> ago`, `in <N> <unit>`, `<N> <unit> from now` (supports compound units like `1 hour 30 minutes ago` and `a`/`an` like `an hour ago`)
+  - Mission / signed offsets: `T-00:01:04`, `T+01:30:00`, `T-00:45`, `T0`, `T-2h30m`, `-1d`, `+30m`
+  - Optional time-of-day on date expressions: `yesterday at 21:01`, `last Friday at 18:05`, `2 days ago at 08:30`
+- **Smart localized defaults:** `@time(yesterday)` → `Dec 10, 2026` / `10 dec 2026`; `@time(yesterday at 21:01)` → `Dec 10, 2026 21:01`; `@time(2 hours ago)` → `12:02`; `@time(T-00:01:04)` → `14:01:34`.
+- **Optional format argument:** Presets (`date`, `date_long`, `date_short`, `weekday`, `weekday_short`, `weekday_date`, `time`, `time_sec`, `time_12`, `datetime`, `datetime_sec`, `iso`, `iso_date`, `iso_datetime`, `iso_datetime_sec`) or custom tokens (`YYYY`, `YY`, `MMMM`, `MMM`, `MM`, `M`, `dddd`, `ddd`, `DD`, `D`, `HH`, `H`, `hh`, `h`, `mm`, `m`, `ss`, `s`, `A`, `a`, and `[escaped]`). Example: `@time(yesterday at 21:01, ddd D MMM HH:mm)`.
+- **Tip for live testing:** Set `"startTime": "now"` in `scenario.json` so `@time(...)` and the taskbar clock reflect actual real-world time during user tests or tabletop exercises.
 
 ---
 

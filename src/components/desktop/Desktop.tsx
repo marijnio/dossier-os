@@ -41,6 +41,7 @@ export function Desktop() {
   const pendingInput = useOsStore((s) => s.pendingInput);
   const activeContactId = useOsStore((s) => s.activeContactId);
   const activeEmailId = useOsStore((s) => s.activeEmailId);
+  const liveClockEnabled = useOsStore((s) => s.liveClockEnabled);
   const t = useOsStore(selectTranslations);
 
   const openApp = useOsStore((s) => s.openApp);
@@ -51,6 +52,7 @@ export function Desktop() {
   const dismissToast = useOsStore((s) => s.dismissToast);
   const setToastsPaused = useOsStore((s) => s.setToastsPaused);
   const resetProgress = useOsStore((s) => s.resetProgress);
+  const syncLiveClock = useOsStore((s) => s.syncLiveClock);
 
   const [selectedIcon, setSelectedIcon] = useState<AppId | null>(null);
 
@@ -61,6 +63,24 @@ export function Desktop() {
   }, [toasts.length, setToastsPaused]);
 
   useEffect(() => () => setToastsPaused(false), [setToastsPaused]);
+
+  useEffect(() => {
+    if (!liveClockEnabled) return;
+    syncLiveClock();
+    const intervalId = window.setInterval(() => {
+      syncLiveClock();
+    }, 10_000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        syncLiveClock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [liveClockEnabled, syncLiveClock]);
 
   // Sync browser tab title with scenario manifest / optional theme
   useEffect(() => {

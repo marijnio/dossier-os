@@ -13,11 +13,55 @@ import {
   loadLocaleStrings,
   scanInkTranslatableEntries,
 } from './i18n-tools.mjs';
+import {
+  extractRelativeTimeTokens,
+  isValidTimeFormat,
+  parseRelativeTimeExpression,
+} from '../src/engine/relativeTimeCore.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.ogg', '.wav', '.m4a', '.webm']);
 const VALID_LOCALE_RE = /^[a-z]{2}(?:-[a-z0-9]{2,8})*$/i;
+const ALLOWED_TIME_FORMAT_KEYS = new Set([
+  'date',
+  'time',
+  'timeSec',
+  'dateTime',
+  'dateTimeSec',
+]);
+
+function isValidIsoDateString(raw) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(year, month - 1, day);
+  return (
+    probe.getFullYear() === year &&
+    probe.getMonth() === month - 1 &&
+    probe.getDate() === day
+  );
+}
+
+function validateRelativeTimeTokensInText(text, sourceLabel, label, errors) {
+  if (typeof text !== 'string' || !text.includes('@time(')) return;
+  for (const tok of extractRelativeTimeTokens(text)) {
+    const parsed = parseRelativeTimeExpression(tok.expr);
+    if (!parsed.ok) {
+      errors.push(
+        `[${label}] ${sourceLabel} invalid @time expression ${JSON.stringify(tok.raw)}: ${parsed.error}`
+      );
+      continue;
+    }
+    if (tok.format && !isValidTimeFormat(tok.format)) {
+      errors.push(
+        `[${label}] ${sourceLabel} invalid @time format "${tok.format}" in ${JSON.stringify(tok.raw)}`
+      );
+    }
+  }
+}
 
 function normalizeScenarioRelPath(rawPath) {
   return rawPath.trim().replace(/^(\.\/|\/)+/, '').replace(/\\/g, '/');
@@ -103,6 +147,23 @@ function scanInkTags(inkSource) {
 
     // Strip inline // comments when not preceded by : (e.g. URLs)
     const cleanLine = rawLine.replace(/(^|\s)\/\/.*$/, '');
+    const lineNum = lineIdx + 1;
+    if (cleanLine.includes('@time(')) {
+      for (const tok of extractRelativeTimeTokens(cleanLine)) {
+        const parsed = parseRelativeTimeExpression(tok.expr);
+        if (!parsed.ok) {
+          tagErrors.push({
+            lineNum,
+            message: `Invalid @time expression ${JSON.stringify(tok.raw)}: ${parsed.error}`,
+          });
+        } else if (tok.format && !isValidTimeFormat(tok.format)) {
+          tagErrors.push({
+            lineNum,
+            message: `Invalid @time format "${tok.format}" in ${JSON.stringify(tok.raw)}`,
+          });
+        }
+      }
+    }
     const segments = cleanLine.split('#').slice(1);
     const isChoiceLine = trimmed.startsWith('+') || trimmed.startsWith('*');
 
@@ -129,7 +190,6 @@ function scanInkTags(inkSource) {
 
       const key = primary.slice(0, colonIdx).trim().toUpperCase();
       const value = primary.slice(colonIdx + 1).trim();
-      const lineNum = lineIdx + 1;
 
       if (!value) {
         if (
@@ -164,14 +224,16 @@ function scanInkTags(inkSource) {
           });
         }
       } else if (key === 'SET_TIME') {
-        const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(value);
-        const hours = match ? Number(match[1]) : -1;
-        const mins = match ? Number(match[2]) : -1;
-        if (!match || hours < 0 || hours > 23 || mins < 0 || mins > 59) {
-          tagErrors.push({
-            lineNum,
-            message: `Invalid # SET_TIME "${value}" (expected 24-hour HH:MM)`,
-          });
+        if (value.trim().toLowerCase() !== 'now') {
+          const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(value);
+          const hours = match ? Number(match[1]) : -1;
+          const mins = match ? Number(match[2]) : -1;
+          if (!match || hours < 0 || hours > 23 || mins < 0 || mins > 59) {
+            tagErrors.push({
+              lineNum,
+              message: `Invalid # SET_TIME "${value}" (expected 24-hour HH:MM or "now")`,
+            });
+          }
         }
       } else if (key === 'DELAY') {
         if (!/^\d+(?:\.\d+)?\s*(?:ms|s)?$/i.test(value)) {
@@ -413,6 +475,12 @@ function mergeManifestOverlay(base, overlay) {
     subtitle: pickStr(overlay.subtitle, base.subtitle),
     description: pickStr(overlay.description, base.description),
     startTime: pickStr(overlay.startTime, base.startTime),
+    startDate: pickStr(overlay.startDate, base.startDate),
+    liveClock: overlay.liveClock ?? base.liveClock,
+    timeFormats:
+      base.timeFormats || overlay.timeFormats
+        ? { ...base.timeFormats, ...overlay.timeFormats }
+        : undefined,
     dayLabel: pickStr(overlay.dayLabel, base.dayLabel),
     storyFile: resolvedStoryFile,
     storyScope,
@@ -449,9 +517,70 @@ function validateResolvedVariant({
     errors.push(`[${label}] scenario.json is missing required string "title".`);
   }
 
-  if (typeof manifest.startTime !== 'string' || !/^\d{1,2}:\d{2}$/.test(manifest.startTime)) {
+  const rawStartTime =
+    typeof manifest.startTime === 'string' ? manifest.startTime.trim() : '';
+  const isNowStartTime = rawStartTime.toLowerCase() === 'now';
+  const hhmmMatch = /^(\d{1,2}):(\d{2})$/.exec(rawStartTime);
+  const startHours = hhmmMatch ? Number(hhmmMatch[1]) : -1;
+  const startMins = hhmmMatch ? Number(hhmmMatch[2]) : -1;
+  const validHhmm =
+    Boolean(hhmmMatch) &&
+    startHours >= 0 &&
+    startHours <= 23 &&
+    startMins >= 0 &&
+    startMins <= 59;
+  if (!isNowStartTime && !validHhmm) {
     errors.push(
-      `[${label}] scenario.json "startTime" must be a 24-hour "HH:MM" string (got ${JSON.stringify(manifest.startTime)}).`
+      `[${label}] scenario.json "startTime" must be a 24-hour "HH:MM" string or "now" (got ${JSON.stringify(manifest.startTime)}).`
+    );
+  }
+
+  if (manifest.startDate !== undefined) {
+    if (
+      typeof manifest.startDate !== 'string' ||
+      (!/^today$/i.test(manifest.startDate.trim()) &&
+        !isValidIsoDateString(manifest.startDate.trim()))
+    ) {
+      errors.push(
+        `[${label}] scenario.json "startDate" must be "today" or a valid "YYYY-MM-DD" date (got ${JSON.stringify(manifest.startDate)}).`
+      );
+    }
+  }
+
+  if (manifest.liveClock !== undefined && typeof manifest.liveClock !== 'boolean') {
+    errors.push(`[${label}] scenario.json "liveClock" must be a boolean when provided.`);
+  }
+
+  if (manifest.timeFormats !== undefined) {
+    if (
+      typeof manifest.timeFormats !== 'object' ||
+      manifest.timeFormats === null ||
+      Array.isArray(manifest.timeFormats)
+    ) {
+      errors.push(`[${label}] scenario.json "timeFormats" must be an object when provided.`);
+    } else {
+      for (const [fmtKey, fmtVal] of Object.entries(manifest.timeFormats)) {
+        if (!ALLOWED_TIME_FORMAT_KEYS.has(fmtKey)) {
+          errors.push(
+            `[${label}] scenario.json timeFormats.${fmtKey} is not a recognized key (expected date, time, timeSec, dateTime, or dateTimeSec).`
+          );
+        } else if (fmtVal !== undefined) {
+          if (typeof fmtVal !== 'string' || !fmtVal.trim() || !isValidTimeFormat(fmtVal)) {
+            errors.push(
+              `[${label}] scenario.json timeFormats.${fmtKey} has invalid format ${JSON.stringify(fmtVal)}.`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  if (typeof manifest.dayLabel === 'string') {
+    validateRelativeTimeTokensInText(
+      manifest.dayLabel,
+      'scenario.json dayLabel',
+      label,
+      errors
     );
   }
 
@@ -498,15 +627,38 @@ function validateResolvedVariant({
         nonAudioFilePaths.add(normPath);
       }
 
+      const fileBaseDir = scope === 'locale' ? contentDir : scenarioDir;
       checkAssetPath({
         label,
-        baseDir: scope === 'locale' ? contentDir : scenarioDir,
+        baseDir: fileBaseDir,
         relPath: fileEntry.path,
         sourceLabel: 'scenario.json files[]',
         treatMissingAsWarning: fileEntry.kind === 'audio',
         errors,
         warnings,
       });
+
+      if (typeof fileEntry.transcript === 'string') {
+        validateRelativeTimeTokensInText(
+          fileEntry.transcript,
+          `scenario.json files["${fileEntry.path}"].transcript`,
+          label,
+          errors
+        );
+      }
+
+      if (fileEntry.kind === 'markdown' || fileEntry.kind === 'text') {
+        const { cleanPath } = stripSharedPrefix(fileEntry.path);
+        const resolvedDocPath = path.resolve(fileBaseDir, cleanPath);
+        if (isInsideDir(resolvedDocPath, fileBaseDir) && fs.existsSync(resolvedDocPath)) {
+          try {
+            const docText = fs.readFileSync(resolvedDocPath, 'utf8');
+            validateRelativeTimeTokensInText(docText, cleanPath, label, errors);
+          } catch {
+            // File readability handled elsewhere
+          }
+        }
+      }
     }
   }
 
@@ -524,10 +676,24 @@ function validateResolvedVariant({
           errors.push(
             `[${label}] scenario.json initialNotes[${idx}] is missing a non-empty string "title".`
           );
+        } else {
+          validateRelativeTimeTokensInText(
+            noteEntry.title,
+            `scenario.json initialNotes[${idx}].title`,
+            label,
+            errors
+          );
         }
         if (typeof noteEntry.content !== 'string') {
           errors.push(
             `[${label}] scenario.json initialNotes[${idx}] must have a string "content".`
+          );
+        } else {
+          validateRelativeTimeTokensInText(
+            noteEntry.content,
+            `scenario.json initialNotes[${idx}].content`,
+            label,
+            errors
           );
         }
         if (noteEntry.id !== undefined) {
@@ -549,6 +715,13 @@ function validateResolvedVariant({
         ) {
           errors.push(
             `[${label}] scenario.json initialNotes[${idx}].updatedAt must be a non-empty string when provided.`
+          );
+        } else if (typeof noteEntry.updatedAt === 'string') {
+          validateRelativeTimeTokensInText(
+            noteEntry.updatedAt,
+            `scenario.json initialNotes[${idx}].updatedAt`,
+            label,
+            errors
           );
         }
       });
@@ -1034,6 +1207,12 @@ export function validateScenarios(scenariosDir = resolveScenariosDir()) {
             if (typeof val !== 'string' || val.length === 0) {
               missingCount += 1;
             } else {
+              validateRelativeTimeTokensInText(
+                val,
+                `${loaded.relPath} key "${item.key}"`,
+                `${scenarioId}:${loc}`,
+                errors
+              );
               const trVars = extractPlaceholders(val);
               if (JSON.stringify(trVars) !== JSON.stringify(item.placeholders)) {
                 warnings.push(

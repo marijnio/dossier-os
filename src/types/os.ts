@@ -24,6 +24,7 @@ export interface WindowState {
 export interface VirtualFile extends FileCatalogEntry {
   id: string;
   unlockedAt: string;
+  unlockedAtMs?: number;
   opened: boolean;
   receivedVia?: {
     channel: Channel;

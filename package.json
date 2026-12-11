@@ -23,6 +23,7 @@
     ".agent/skills/dossier-scenario-author"
   ],
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
     "compile:ink": "node scripts/compile-ink.mjs",
     "validate": "node scripts/validate-scenarios.mjs",
     "i18n": "node bin/dossier-os.mjs i18n",

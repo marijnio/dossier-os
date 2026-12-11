@@ -75,7 +75,10 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
 
 - **`locale` / `locales` + `defaultLocale`**: Single-language hint (`locale`) or multilingual overlay list (`locales`, `defaultLocale`).
 - **`stringsFile`** *(locale overlay optional)*: Path to a locale's translation catalog (defaults to `"strings.json"` for non-default locales using a shared root `story.ink`; set `false` to disable lookup).
-- **`startTime`**: 24-hour `"HH:MM"` string (e.g. `"09:00"`).
+- **`startTime`**: 24-hour `"HH:MM"` string (e.g. `"09:00"`), or `"now"` to anchor the scenario to the player's current local time and enable live ticking by default.
+- **`startDate`** *(optional)*: `"YYYY-MM-DD"` or `"today"` (defaults to today's local calendar date).
+- **`liveClock`** *(optional)*: Boolean controlling real-time taskbar clock ticking (defaults to `true` when `startTime` is `"now"`, `false` otherwise).
+- **`timeFormats`** *(optional)*: Default `@time(...)` format overrides per precision (`{ "date"?, "time"?, "timeSec"?, "dateTime"?, "dateTimeSec"? }`).
 - **`playerPrompt`**: Prompts for a pre-start variable (`variableName`, defaults to `"player_name"`) exposed to Ink `{var}` and `{{var}}` templates.
 - **`showChatWaitingHints`**: Optional boolean (defaults to `true`). Set to `false` to hide waiting hints in the Messages response footer (such as pending file/audio/email/note hooks, "Reply waiting in ...'s chat", and "A reply is waiting in Mail.") and show `"No reply needed right now."` instead.
 - **`theme`**: Customizes `osName`, `osVersion`, `windowTitle`, `wallpaperColor`, and `wallpaperImage`.
@@ -85,4 +88,4 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
   - `kind`: `"markdown" | "image" | "audio" | "text"`.
   - `duration` & `transcript`: Used by audio entries and automatically inherited by `# VOICE_LINE:` / `# VOICE_NOTE:` when omitted in Ink.
   - `unlockedByDefault`: Set `true` for starting files; otherwise unlock dynamically via `# ATTACHMENT`, `# VOICE_LINE`, `# VOICE_NOTE`, or `# FILE_UNLOCK`.
-- **`initialNotes[]`**: Pre-populates **Notes** on a fresh run and supports `{{template}}` interpolation.
+- **`initialNotes[]`**: Pre-populates **Notes** on a fresh run and supports `{{template}}` and `@time(...)` interpolation.

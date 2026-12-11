@@ -1,3 +1,4 @@
+import { interpolateRelativeTimes, type RelativeTimeContext } from './relativeTime';
 import { interpolateTemplate } from './templateVars';
 
 export type StoryStringCatalog = Record<string, string>;
@@ -10,21 +11,25 @@ const SINGLE_BRACE_VAR_RE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
  */
 export function interpolateStoryString(
   text: string,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  timeCtx?: RelativeTimeContext
 ): string {
   if (!text) return text;
 
-  const afterDoubleBrace = interpolateTemplate(text, vars);
-  if (!afterDoubleBrace.includes('{')) {
-    return afterDoubleBrace;
+  let result = interpolateTemplate(text, vars, timeCtx);
+  if (result.includes('{')) {
+    result = result.replace(SINGLE_BRACE_VAR_RE, (fullMatch, key: string) => {
+      if (Object.prototype.hasOwnProperty.call(vars, key)) {
+        return vars[key];
+      }
+      return fullMatch;
+    });
+    if (timeCtx && result.includes('@time(')) {
+      result = interpolateRelativeTimes(result, timeCtx);
+    }
   }
 
-  return afterDoubleBrace.replace(SINGLE_BRACE_VAR_RE, (fullMatch, key: string) => {
-    if (Object.prototype.hasOwnProperty.call(vars, key)) {
-      return vars[key];
-    }
-    return fullMatch;
-  });
+  return result;
 }
 
 /**
@@ -48,15 +53,16 @@ export function resolveLocalizedLine(
   rawLine: string,
   stringId: string | undefined,
   strings: StoryStringCatalog | null | undefined,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  timeCtx?: RelativeTimeContext
 ): string {
   if (stringId) {
     const translated = lookupStoryString(strings, stringId);
     if (translated !== undefined) {
-      return interpolateStoryString(translated, vars);
+      return interpolateStoryString(translated, vars, timeCtx);
     }
   }
-  return interpolateTemplate(rawLine, vars);
+  return interpolateTemplate(rawLine, vars, timeCtx);
 }
 
 /**
@@ -68,16 +74,17 @@ export function resolveLocalizedTagValue(
   stringId: string | undefined,
   suffix: string,
   strings: StoryStringCatalog | null | undefined,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  timeCtx?: RelativeTimeContext
 ): string | undefined {
   if (stringId) {
     const translated = lookupStoryString(strings, `${stringId}.${suffix}`);
     if (translated !== undefined) {
-      return interpolateStoryString(translated, vars);
+      return interpolateStoryString(translated, vars, timeCtx);
     }
   }
   if (fallback === undefined) return undefined;
-  return interpolateTemplate(fallback, vars);
+  return interpolateTemplate(fallback, vars, timeCtx);
 }
 
 /**
@@ -88,7 +95,8 @@ export function resolveLocalizedNote(
   index: number,
   stringId: string | undefined,
   strings: StoryStringCatalog | null | undefined,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  timeCtx?: RelativeTimeContext
 ): { id?: string; title: string; content: string } {
   let translatedTitle: string | undefined;
   let translatedContent: string | undefined;
@@ -121,12 +129,12 @@ export function resolveLocalizedNote(
     id: note.id,
     title:
       translatedTitle !== undefined
-        ? interpolateStoryString(translatedTitle, vars)
-        : interpolateTemplate(note.title, vars),
+        ? interpolateStoryString(translatedTitle, vars, timeCtx)
+        : interpolateTemplate(note.title, vars, timeCtx),
     content:
       translatedContent !== undefined
-        ? interpolateStoryString(translatedContent, vars)
-        : interpolateTemplate(note.content, vars),
+        ? interpolateStoryString(translatedContent, vars, timeCtx)
+        : interpolateTemplate(note.content, vars, timeCtx),
   };
 }
 
@@ -138,7 +146,8 @@ export function resolveLocalizedFileUnlockName(
   index: number,
   stringId: string | undefined,
   strings: StoryStringCatalog | null | undefined,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  timeCtx?: RelativeTimeContext
 ): string | undefined {
   if (stringId) {
     const keys = [
@@ -149,11 +158,11 @@ export function resolveLocalizedFileUnlockName(
     for (const key of keys) {
       const translated = lookupStoryString(strings, key);
       if (translated !== undefined) {
-        return interpolateStoryString(translated, vars);
+        return interpolateStoryString(translated, vars, timeCtx);
       }
     }
   }
 
   if (fallbackName === undefined) return undefined;
-  return interpolateTemplate(fallbackName, vars);
+  return interpolateTemplate(fallbackName, vars, timeCtx);
 }
